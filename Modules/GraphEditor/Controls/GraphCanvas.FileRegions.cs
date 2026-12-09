@@ -269,18 +269,27 @@ public partial class GraphCanvas
                 status += $" → {renamed}";
             if (assigned[region.SectionId].Any(node => node.SourceDocumentId != region.DocumentId))
                 status += " · изменён";
+            var warning = region.Diagnostic is not null || assigned[region.SectionId].Any(node => node.UnconnectedOutputs.Count > 0);
+            var summary = new TextBlock
+            {
+                Text = warning ? $"{count}  ⚠" : count.ToString(),
+                FontSize = 12, FontWeight = FontWeight.SemiBold,
+                Foreground = warning ? Brushes.Gold : Brushes.White
+            };
+            var badgeWidth = 12 + summary.Text!.Length * 8;
             var header = new TextBlock
             {
-                Text = $"{(region.IsPositionLocked ? "🔒 " : "")}{(duplicates.Contains(file) ? region.Path : file)} · {count}{status}",
-                MaxWidth = Math.Max(1, width - 29), TextTrimming = TextTrimming.CharacterEllipsis,
+                Text = $"{(region.IsPositionLocked ? "🔒 " : "")}{(duplicates.Contains(file) ? region.Path : file)}{status}",
+                MaxWidth = Math.Max(1, width - 23 - badgeWidth), TextTrimming = TextTrimming.CharacterEllipsis,
                 FontSize = 12, FontWeight = FontWeight.SemiBold,
                 Foreground = Brushes.White
             };
-            if (region.Diagnostic is not null)
-                header.Text += " · ⚠ неактуально";
-            else if (assigned[region.SectionId].Any(node => node.UnconnectedOutputs.Count > 0))
-                header.Text += " · ⚠";
             ToolTip.SetTip(header, region.Diagnostic is null ? region.Path : region.Path + Environment.NewLine + region.Diagnostic);
+            if (width > badgeWidth + 32)
+            {
+                ToolTip.SetTip(summary, region.Diagnostic ?? (warning ? "В области есть неразрешённые переходы." : "Число узлов"));
+                Place(summary, origin.X + width - badgeWidth, origin.Y + 3);
+            }
             if (this.TryFindResource("WorkbenchCodeIcon", out var icon) && icon is Geometry geometry)
             {
                 var marker = new PathIcon
@@ -431,17 +440,25 @@ public partial class GraphCanvas
                 Add("Переименовать или переместить файл…", () => RenameRegionRequested?.Invoke(region));
             if (!region.Missing)
             {
-                var merge = new MenuItem { Header = "Объединить с областью…" };
-                foreach (var target in Regions.Where(item => item != region && !item.Hidden && !item.Missing &&
-                    (item.DocumentId == region.DocumentId || !region.PendingCreate && !item.PendingCreate))
-                    .OrderBy(item => item.Path, StringComparer.OrdinalIgnoreCase))
+                var active = Regions.Where(item => item != region && !item.Hidden && !item.Missing).ToArray();
+                AddMerge("Объединить области одного файла", active.Where(item => item.DocumentId == region.DocumentId));
+                if (!region.PendingCreate)
+                    AddMerge("Объединить физические файлы…", active.Where(item =>
+                        !item.PendingCreate && item.DocumentId != region.DocumentId)
+                        .OrderBy(item => item.Path, StringComparer.OrdinalIgnoreCase).DistinctBy(item => item.DocumentId));
+
+                void AddMerge(string title, IEnumerable<GraphFileRegion> targets)
                 {
-                    var option = new MenuItem { Header = SectionCaption(target) };
-                    option.Click += (_, _) => MergeRegionsRequested?.Invoke(region, target);
-                    merge.Items.Add(option);
+                    var merge = new MenuItem { Header = title };
+                    foreach (var target in targets)
+                    {
+                        var option = new MenuItem { Header = SectionCaption(target) };
+                        option.Click += (_, _) => MergeRegionsRequested?.Invoke(region, target);
+                        merge.Items.Add(option);
+                    }
+                    if (merge.Items.Count > 0)
+                        menu.Items.Add(merge);
                 }
-                if (merge.Items.Count > 0)
-                    menu.Items.Add(merge);
             }
             Add("Изменить цвет", () => EditRegionColorRequested?.Invoke(region));
             Add("Подогнать под содержимое", () => FitRegionToContent(region));

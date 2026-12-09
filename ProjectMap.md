@@ -69,3 +69,12 @@
 | `Modules/Editors/Services/RenPyStructureReader.cs` | Переиспользует разбор неизменившихся документов и обновляет зависимости от screen. |
 | `Modules/GraphEditor/Views/GraphEditorView.SourceDiff.cs`, `Modules/GraphEditor/Models/StoryGraphModel.cs` | Сопоставляют узлы, порты и переходы по подтверждённой идентичности. |
 | `Modules/GraphEditor/Views/GraphEditorView.Transactions.cs` | Предоставляет `PrepareGraphSourceEditAsync` и `CommitGraphSourceEdit` поверх существующей транзакции. |
+
+## Файловые операции и сворачивание областей
+
+| Точка входа | Ответственность |
+| --- | --- |
+| `Modules/GraphEditor/Controls/GraphCanvas.Sections.cs`, `GraphCanvas.FileRegions.cs` | Рисование и контекстные команды, перенос и объединение областей одного файла через общую геометрию, сворачивание с временными портами. |
+| `Modules/GraphEditor/Views/GraphEditorView.Sections.cs`, `GraphEditorView.FileMerge.cs` | Выбор файла назначения, проверка и подтверждение переноса, переименования, объединения и удаления через транзакцию графа. |
+| `Modules/GraphEditor/Services/GraphRpyExporter.cs` | Проверяет исходные диапазоны, внешние ссылки и сохранность переходов при файловых операциях. |
+| `Modules/GraphEditor/Services/GraphViewStateStore.cs` | Хранит свёрнутые секции по ID в `.projectSettings/graph-folded-sections.json` независимо от Undo/Redo. |

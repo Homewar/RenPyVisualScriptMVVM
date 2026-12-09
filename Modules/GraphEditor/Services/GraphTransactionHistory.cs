@@ -81,7 +81,7 @@ internal sealed class GraphTransactionHistory(string root, string? metadataRevis
         void ValidateDisk()
         {
             GraphRpyExporter.ValidateBaseline(root, baseline);
-            ValidateCompiledPaths(scripts);
+            GraphRpyExporter.ValidateCompiledRemovals(root, scripts);
             ValidateRevision(ScriptFileWriter.GraphMetadataPath, GraphViewStateStore.ReadBytes(root), _metadataRevision);
         }
         var requiresSourceBaseline = scripts.Count > 0 || previousView is not null;
@@ -129,7 +129,7 @@ internal sealed class GraphTransactionHistory(string root, string? metadataRevis
             if (scripts.Length > 0)
             {
                 GraphRpyExporter.ValidateBaseline(root, baseline);
-                ValidateCompiledPaths(scripts);
+                GraphRpyExporter.ValidateCompiledRemovals(root, scripts);
             }
             ValidateRevision(ScriptFileWriter.GraphMetadataPath, GraphViewStateStore.ReadBytes(root), _metadataRevision);
         });
@@ -141,16 +141,6 @@ internal sealed class GraphTransactionHistory(string root, string? metadataRevis
     {
         var fullPath = ScriptDocument.ResolvePath(root, path);
         return File.Exists(fullPath) ? File.ReadAllBytes(fullPath) : null;
-    }
-
-    private void ValidateCompiledPaths(IEnumerable<ScriptPatch> scripts)
-    {
-        foreach (var patch in scripts.Where(patch => patch.Delete || patch.ExpectedHash is null))
-        {
-            var compiled = Path.ChangeExtension(ScriptDocument.ResolvePath(root, patch.Path), ".rpyc");
-            if (File.Exists(compiled))
-                throw new IOException($"Путь занят скомпилированным файлом Ren’Py: {compiled}");
-        }
     }
 
     private static string? Hash(byte[]? bytes) => bytes is null ? null : ScriptDocument.ComputeHash(bytes);

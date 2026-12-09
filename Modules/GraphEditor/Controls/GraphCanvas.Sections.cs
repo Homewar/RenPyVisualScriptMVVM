@@ -226,10 +226,12 @@ public partial class GraphCanvas
         return CommitGeometry(plan, null);
     }
 
-    internal void ReplaceEmptySection(GraphFileRegion source, GraphFileRegion target)
+    internal void RebindDraftSection(GraphFileRegion source, GraphFileRegion target, IEnumerable<Node> members)
     {
         BeginRegionEdit();
         Regions[Regions.IndexOf(source)] = target;
+        foreach (var node in members.Where(node => !node.IsLinkConnector))
+            node.TargetDocumentId = target.DocumentId;
         NotifyGraphChanged();
         RebuildChildren();
     }

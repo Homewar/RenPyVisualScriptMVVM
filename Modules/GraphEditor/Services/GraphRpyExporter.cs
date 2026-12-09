@@ -23,6 +23,7 @@ public static class GraphRpyExporter
     private static readonly Regex LabelHeader = new(@"^\s*label\s+(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\b");
     private static readonly Regex StaticTransfer = new(@"^\s*(?:jump|call)\s+(?<name>[\p{L}_][\p{L}\p{Nd}_]*)(?![\w.])");
     private static readonly Regex DynamicTransfer = new(@"\b(?:jump|call)\s+expression\b|\b(?:renpy\s*\.|Function\s*\(|(?:Jump|Call|Start)\s*\(\s*[^'])");
+    private static readonly Regex FileSensitiveCode = new(@"\b(?:__file__|__name__)\b");
     private static readonly HashSet<string> ReservedEntryPoints = new(StringComparer.Ordinal)
         { "start", "quit", "after_load", "before_load", "splashscreen", "before_main_menu", "main_menu" };
 
@@ -129,6 +130,9 @@ public static class GraphRpyExporter
             var target = GetTarget(node.TargetPath ?? throw new InvalidOperationException($"Unassigned: {node.Name}"));
             EnsureAppendSafe(target);
             var (start, finish) = GetMovableBlock(documents.Values, source, node);
+            if (source.Statements.Any(statement => statement.Start >= start && statement.End <= finish &&
+                (DynamicTransfer.IsMatch(statement.Code) || FileSensitiveCode.IsMatch(statement.Code))))
+                throw UnsafeMove(node, "a computed transfer or filename-dependent expression requires review");
             Add(source.Path, start, finish, "");
             Append(target, source.Text[start..finish]);
         }
@@ -219,8 +223,7 @@ public static class GraphRpyExporter
         var labels = source.Statements.Where(statement => statement.Indent == 0).ToArray();
         if (labels.Any(statement => source.GetLabel(statement) is null) ||
             labels.FirstOrDefault() is { } first && source.GetLabel(first)?.StartsWith('.') == true ||
-            source.Statements.Any(statement => DynamicTransfer.IsMatch(statement.Code) ||
-                Regex.IsMatch(statement.Code, @"^(?:python|init|define|default|translate|image|screen|transform|style)\b")))
+            source.Statements.Any(statement => DynamicTransfer.IsMatch(statement.Code) || FileSensitiveCode.IsMatch(statement.Code)))
             throw new InvalidOperationException($"{sourcePath}: top-level declarations, dynamic transfers, or a leading local label require manual review.");
 
         var names = labels.Select(source.GetLabel).OfType<string>().Where(name => !name.StartsWith('.')).ToHashSet(StringComparer.Ordinal);
@@ -230,7 +233,7 @@ public static class GraphRpyExporter
 
         var merged = target.Text.Length == 0 || source.Text.Length == 0
             ? target.Text + source.Text : target.Text + target.Newline + target.Newline + source.Text;
-        var bytes = target.Encode(merged);
+        var bytes = createTarget ? source.Encode(merged) : target.Encode(merged);
         if (!new ScriptDocument(targetPath, bytes).HasCompleteLexing)
             throw new InvalidOperationException($"{targetPath}: cannot verify the merged script syntax.");
         return
@@ -278,6 +281,16 @@ public static class GraphRpyExporter
 
         static (string, string, string, string?, string?, string?, string, bool) Signature(StructureLinkItem link) =>
             (link.Source, link.Target, link.Kind, link.TransferKind, link.MenuName, link.ScreenName, link.Description, link.IsComputedTarget);
+    }
+
+    internal static void ValidateCompiledRemovals(string root, IEnumerable<ScriptPatch> patches)
+    {
+        foreach (var patch in patches.Where(patch => patch.Delete))
+        {
+            var compiled = Path.ChangeExtension(ScriptDocument.ResolvePath(root, patch.Path), ".rpyc");
+            if (File.Exists(compiled))
+                throw new IOException($"Путь занят скомпилированным файлом Ren’Py: {compiled}");
+        }
     }
 
     internal static GraphSceneCopy DescribeCopy(ProjectStructureSnapshot snapshot, string path, int line, string name)

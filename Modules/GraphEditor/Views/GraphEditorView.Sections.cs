@@ -48,7 +48,7 @@ public partial class GraphEditorView
 
     private async Task EditRegionAsync(bool create, Rect? bounds = null, Node[]? selection = null, string? chosenPath = null)
     {
-        if (_saving || _subscribedViewModel is not { ProjectPath: { } root } vm ||
+        if (_saving || _subscribedViewModel is not { ProjectPath: not null } vm ||
             Locator.Current.GetService<IEditorDialogService>() is not { } dialogs)
             return;
         selection ??= [];
@@ -220,9 +220,10 @@ public partial class GraphEditorView
             (target.MinimumWidth, target.MinimumHeight, target.IsPositionLocked) =
                 (source.MinimumWidth, source.MinimumHeight, source.IsPositionLocked);
             var members = GraphCanvas.Nodes.Where(node => node.AssignedSection == source.SectionId).ToArray();
-            if (members.Length == 0 && !choice.NewFile && !source.PendingCreate)
+            if (source.PendingCreate && members.All(node => node.SourceFilePath is null || node.IsLinkConnector) ||
+                members.Length == 0 && !choice.NewFile)
             {
-                GraphCanvas.ReplaceEmptySection(source, target);
+                GraphCanvas.RebindDraftSection(source, target, members);
                 return;
             }
             var cross = members.Where(node => !node.IsLinkConnector).ToArray();
@@ -247,7 +248,7 @@ public partial class GraphEditorView
 
     private async Task RenameRegionAsync(GraphFileRegion region)
     {
-        if (_saving || _subscribedViewModel is not { ProjectPath: { } root } vm ||
+        if (_saving || _subscribedViewModel is not { ProjectPath: not null } vm ||
             Locator.Current.GetService<IEditorDialogService>() is not { } dialogs)
             return;
         var value = await dialogs.ShowTextInputDialogAsync(Owner, "Переименовать файл",
@@ -260,9 +261,6 @@ public partial class GraphEditorView
             if (path == region.Path)
                 return;
             CreateSection(vm, path, create: true);
-            var compiled = Path.ChangeExtension(ScriptDocument.ResolvePath(root, region.Path), ".rpyc");
-            if (File.Exists(compiled))
-                throw new IOException($"Путь занят скомпилированным файлом Ren’Py: {compiled}");
             ScriptRename[] renames = [new(region.Path, path)];
             await RunSectionSourceOperationAsync("Переименовать файл", $"{region.Path} → {path}.",
                 (project, snapshot) => GraphRpyExporter.Plan(project, snapshot, [], [], renames: renames),
@@ -379,6 +377,7 @@ public partial class GraphEditorView
             var before = CaptureLayout(vm);
             var after = CaptureLayout(vm);
             var edit = await PrepareGraphSourceEditAsync(vm, prepare, newPaths);
+            GraphRpyExporter.ValidateCompiledRemovals(vm.ProjectPath!, edit.Patches);
             GraphRpyExporter.VerifyFileTransitions(edit.Baseline, edit.Projected, deletedNodesPath);
             update(after, edit);
             KeepRetainedPythonPositions(after, edit);
@@ -390,7 +389,8 @@ public partial class GraphEditorView
         }
         catch (Exception error)
         {
-            await dialogs.ShowMessageAsync(Owner, title, error.Message);
+            var message = deletedNodesPath is null ? error.Message : summary + Environment.NewLine + Environment.NewLine + error.Message;
+            await dialogs.ShowMessageAsync(Owner, title, message);
         }
         finally
         {
