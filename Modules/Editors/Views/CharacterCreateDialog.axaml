@@ -1,0 +1,161 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:RenPyVisualScriptMVVM.Modules.Editors.ViewModels"
+        xmlns:editConv="using:RenPyVisualScriptMVVM.Modules.Editors.Converters"
+        xmlns:views="clr-namespace:RenPyVisualScriptMVVM.Modules.Shell.Views"
+        mc:Ignorable="d"
+        x:Class="RenPyVisualScriptMVVM.Modules.Editors.Views.CharacterCreateDialog"
+        x:DataType="vm:CharacterCreateDialogViewModel"
+        Title="{Binding DialogTitle}"
+        Width="460"
+        Height="600"
+        MinWidth="420"
+        MinHeight="600"
+        MaxHeight="650"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WorkbenchBackground}">
+
+  <Window.Resources>
+    <editConv:ImagePreviewConverter x:Key="ImagePreviewConverter"/>
+  </Window.Resources>
+
+  <Window.Styles>
+    <Style Selector="TextBox">
+      <Setter Property="Background" Value="{DynamicResource WorkbenchControl}"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+      <Setter Property="CaretBrush" Value="{DynamicResource WorkbenchText}"/>
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="Background" Value="{DynamicResource WorkbenchControl}"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+    </Style>
+    <Style Selector="ComboBoxItem">
+      <Setter Property="Background" Value="{DynamicResource WorkbenchControl}"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+    </Style>
+    
+    <!-- поля ввода-->
+    <!-- Обычное состояние (не в фокусе) -->
+    <Style Selector="TextBox /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="TextElement.Foreground">
+        <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}" />
+    </Style>
+    <!-- В фокусе (с текстом или без) -->
+    <Style Selector="TextBox:focus-within:focus /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchControl}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <!-- В фокусе + hover -->
+    <Style Selector="TextBox:focus-within:focus:pointerover /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchControl}" />
+        
+        <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}" />
+    </Style>
+
+  </Window.Styles>
+
+  <DockPanel>
+  <views:CustomTitleBar DockPanel.Dock="Top"/>
+  <Border Background="{DynamicResource WorkbenchBackground}">
+    <Grid Margin="16"
+          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*"
+          RowSpacing="10">
+      <StackPanel Grid.Row="0" Spacing="4">
+        <TextBlock Text="Code name" Foreground="{DynamicResource WorkbenchMuted}"/>
+
+        <TextBox Text="{Binding CodeName, UpdateSourceTrigger=PropertyChanged}"
+                 IsReadOnly="{Binding IsCodeNameReadOnly}"
+                 Watermark="eileen" Foreground="{DynamicResource WorkbenchMuted}"/>
+      </StackPanel>
+
+      <StackPanel Grid.Row="1" Spacing="4">
+        <TextBlock Text="Display name" Foreground="{DynamicResource WorkbenchMuted}"/>
+        <TextBox Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}"
+                 Watermark="Eileen" Foreground="{DynamicResource WorkbenchMuted}"/>
+      </StackPanel>
+
+      <StackPanel Grid.Row="2" Spacing="4">
+        <TextBlock Text="Color" Foreground="{DynamicResource WorkbenchMuted}"/>
+        <TextBox Text="{Binding Color}"
+                 Watermark="#b8b8b8" Foreground="{DynamicResource WorkbenchMuted}"/>
+      </StackPanel>
+
+      <StackPanel Grid.Row="3" Spacing="4">
+        <TextBlock Text="Image source" Foreground="{DynamicResource WorkbenchMuted}"/>
+        <ToggleSwitch IsChecked="{Binding IsPcImageMode}"
+                      OnContent="From PC"
+                      OffContent="From project"
+                      Foreground="{DynamicResource WorkbenchMuted}"
+                      />
+      </StackPanel>
+
+      <StackPanel Grid.Row="4" Spacing="4"
+                  IsVisible="{Binding IsProjectImageMode}">
+        <TextBlock Text="Project image (optional)" Foreground="{DynamicResource WorkbenchMuted}"/>
+        <ComboBox ItemsSource="{Binding ImageOptions}"
+                  SelectedItem="{Binding SelectedImage}"/>
+      </StackPanel>
+
+      <StackPanel Grid.Row="4" Spacing="4"
+                  IsVisible="{Binding IsPcImageMode}">
+        <TextBlock Text="Choose file from PC" Foreground="{DynamicResource WorkbenchMuted}"/>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBox Grid.Column="0"
+                   Text="{Binding LocalImagePath}"
+                   Watermark="No local file selected"
+                   IsReadOnly="True"/>
+          <Button Grid.Column="1"
+                  Content="Browse"
+                  Click="BrowseImage_OnClick"
+                  Background="{DynamicResource WorkbenchPanel}"
+                  Foreground="{DynamicResource WorkbenchText}"
+                  BorderBrush="{DynamicResource WorkbenchBorder}"/>
+        </Grid>
+      </StackPanel>
+
+      <StackPanel Grid.Row="5" Spacing="4">
+        <TextBlock Text="Preview" Foreground="{DynamicResource WorkbenchMuted}"/>
+        <Border Background="{DynamicResource WorkbenchPanel}"
+                BorderBrush="{DynamicResource WorkbenchBorder}"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="8"
+                Height="120">
+          <Image Source="{Binding PreviewImagePath, Converter={StaticResource ImagePreviewConverter}}"
+                 Stretch="Uniform"/>
+        </Border>
+      </StackPanel>
+
+      <StackPanel Grid.Row="6"
+                  Orientation="Horizontal"
+                  Spacing="8"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Bottom">
+        <Button Content="Cancel"
+                Command="{Binding CancelCmd}"
+                Width="90"
+                Background="{DynamicResource WorkbenchPanel}"
+                Foreground="{DynamicResource WorkbenchText}"
+                BorderBrush="{DynamicResource WorkbenchBorder}"/>
+        <Button Content="{Binding CommitText}"
+                Command="{Binding CreateCmd}"
+                Width="90"
+                Background="{DynamicResource WorkbenchAction}"
+                Foreground="{DynamicResource WorkbenchText}"
+                BorderBrush="{DynamicResource WorkbenchAction}"/>
+      </StackPanel>
+    </Grid>
+  </Border>
+  </DockPanel>
+</Window>

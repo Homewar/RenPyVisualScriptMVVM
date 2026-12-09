@@ -1,0 +1,216 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:RenPyVisualScriptMVVM.Modules.Projects.ViewModels"
+        xmlns:views="clr-namespace:RenPyVisualScriptMVVM.Modules.Shell.Views"
+        mc:Ignorable="d"
+        d:DesignWidth="520"
+        d:DesignHeight="500"
+        x:Class="RenPyVisualScriptMVVM.Modules.Projects.Views.NewProjectDialog"
+        x:DataType="vm:NewProjectDialogViewModel"
+        Title="Create Project"
+        RequestedThemeVariant="Dark"
+        WindowStartupLocation="CenterScreen"
+        Width="520"
+        MinWidth="480"
+        SizeToContent="Height"
+        CanResize="False">
+
+    <Window.Styles>
+
+        <!-- TextBox -->
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchInput}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="FontSize" Value="14"/>
+        </Style>
+
+        <Style Selector="TextBox:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+        </Style>
+
+        <Style Selector="TextBox:focus">
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
+        </Style>
+
+        <!-- ComboBox -->
+        <Style Selector="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchInput}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="MinHeight" Value="38"/>
+        </Style>
+
+        <Style Selector="ComboBox:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+        </Style>
+
+        <!-- Buttons -->
+
+        <!-- Primary button -->
+
+    </Window.Styles>
+
+  <DockPanel>
+
+    <views:CustomTitleBar DockPanel.Dock="Top"/>
+
+    <Border Padding="18"
+            Background="{DynamicResource WorkbenchPanel}">
+
+          <Grid RowDefinitions="Auto,Auto,Auto"
+                RowSpacing="16"
+                VerticalAlignment="Top">
+
+              <!-- Header -->
+              <StackPanel Grid.Row="0"
+                          Spacing="4">
+
+                  <TextBlock Text="Create Project"
+                            FontSize="22"
+                            FontWeight="Bold"
+                            Foreground="White"/>
+
+                  <TextBlock Text="Set up a new Ren'Py project."
+                            FontSize="13"
+                            Foreground="{DynamicResource WorkbenchMuted}"/>
+
+              </StackPanel>
+
+              <!-- Form -->
+              <Border Grid.Row="1"
+                      Background="{DynamicResource WorkbenchInput}"
+                      BorderBrush="{DynamicResource WorkbenchControl}"
+                      BorderThickness="1"
+                      CornerRadius="4"
+                      Padding="14"
+                      VerticalAlignment="Top">
+
+                  <Grid RowDefinitions="Auto,Auto,Auto,Auto"
+                        RowSpacing="14">
+
+                      <!-- Project name -->
+                      <StackPanel Grid.Row="0"
+                                  Spacing="6">
+
+                          <TextBlock Text="Project name"
+                                    Foreground="White"
+                                    FontSize="13"
+                                    FontWeight="SemiBold"/>
+
+                          <TextBox Text="{Binding ProjectName, UpdateSourceTrigger=PropertyChanged}"
+                                  Watermark="Enter project name"/>
+
+                          <TextBlock Text="This is the project folder name, not the visual novel title."
+                                    FontSize="11"
+                                    Foreground="{DynamicResource WorkbenchMuted}"
+                                    Margin="2,0,0,0"/>
+
+                      </StackPanel>
+
+                      <!-- Resolution -->
+                      <StackPanel Grid.Row="1"
+                                  Spacing="6">
+
+                          <TextBlock Text="Resolution"
+                                    Foreground="White"
+                                    FontSize="13"
+                                    FontWeight="SemiBold"/>
+
+                          <ComboBox ItemsSource="{Binding Resolutions}"
+                                    SelectedItem="{Binding SelectedResolution}"
+                                    HorizontalAlignment="Stretch"/>
+
+                      </StackPanel>
+
+                      <!-- Accent color -->
+                      <StackPanel Grid.Row="2"
+                                  Spacing="6">
+
+                          <TextBlock Text="Accent color"
+                                    Foreground="White"
+                                    FontSize="13"
+                                    FontWeight="SemiBold"/>
+
+                          <Grid ColumnDefinitions="*,Auto"
+                                ColumnSpacing="10">
+
+                              <ComboBox Grid.Column="0"
+                                        ItemsSource="{Binding AccentColors}"
+                                        SelectedItem="{Binding SelectedAccentColor}"
+                                        HorizontalAlignment="Stretch"/>
+
+                              <Border Grid.Column="1"
+                                      Width="38"
+                                      Height="38"
+                                      CornerRadius="4"
+                                      BorderBrush="{DynamicResource WorkbenchBorder}"
+                                      BorderThickness="1"
+                                      Background="{Binding SelectedAccentColorBrush}"/>
+
+                          </Grid>
+
+                          <TextBlock Text="Used as --accent hex color."
+                                    FontSize="11"
+                                    Foreground="{DynamicResource WorkbenchMuted}"
+                                    Margin="2,0,0,0"/>
+
+                      </StackPanel>
+
+                      <!-- Language -->
+                      <StackPanel Grid.Row="3"
+                                  Spacing="6">
+
+                          <TextBlock Text="Language"
+                                    Foreground="White"
+                                    FontSize="13"
+                                    FontWeight="SemiBold"/>
+
+                          <ComboBox ItemsSource="{Binding Languages}"
+                                    SelectedItem="{Binding SelectedLanguage}"
+                                    HorizontalAlignment="Stretch"/>
+
+                      </StackPanel>
+
+                  </Grid>
+
+              </Border>
+
+              <!-- Buttons -->
+              <Grid Grid.Row="2"
+                    ColumnDefinitions="*,Auto"
+                    ColumnSpacing="8">
+
+                  <StackPanel Grid.Column="1"
+                              Orientation="Horizontal"
+                              Spacing="8"
+                              HorizontalAlignment="Right">
+
+                      <Button Content="Cancel"
+                              Command="{Binding CancelCmd}"/>
+
+                      <Button Content="Create"
+                              Command="{Binding OkCmd}"
+                              Classes="primary"
+                              MinWidth="110"/>
+
+                  </StackPanel>
+
+              </Grid>
+
+          </Grid>
+
+      </Border>
+
+  </DockPanel>
+
+</Window>

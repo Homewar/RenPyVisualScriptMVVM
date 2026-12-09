@@ -1,0 +1,9 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:graph="using:RenPyVisualScriptMVVM.Modules.GraphEditor.Views"
+        x:Class="RenPyVisualScriptMVVM.Modules.GraphEditor.Views.GraphEditorWindow"
+        RequestedThemeVariant="Dark"
+        Width="1280" Height="780" MinWidth="700" MinHeight="500"
+        Title="Graph Editor">
+    <graph:GraphEditorView x:Name="GraphEditorHost"/>
+</Window>

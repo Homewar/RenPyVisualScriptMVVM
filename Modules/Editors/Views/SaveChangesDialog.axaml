@@ -1,0 +1,30 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:RenPyVisualScriptMVVM.Modules.Shell.Views"
+        x:Class="RenPyVisualScriptMVVM.Modules.Editors.Views.SaveChangesDialog"
+        Width="460"
+        Height="220"
+        MinWidth="460"
+        MinHeight="220"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        RequestedThemeVariant="Dark"
+        Background="{DynamicResource WorkbenchPanel}"
+        Title="Unsaved Changes">
+
+    <DockPanel>
+        <views:CustomTitleBar DockPanel.Dock="Top"/>
+        <Border DockPanel.Dock="Bottom" Classes="dialogActions" Padding="12,8">
+            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                <Button Content="Cancel" IsCancel="True" Click="Cancel_OnClick"/>
+                <Button Content="Don't Save" Classes="danger" Click="DontSave_OnClick"/>
+                <Button Content="Save" Classes="primary" IsDefault="True" Click="Save_OnClick"/>
+            </StackPanel>
+        </Border>
+        <StackPanel Margin="16" Spacing="8">
+            <TextBlock Classes="sectionTitle" Text="Save changes?"/>
+            <TextBlock x:Name="MessageTextBlock" TextWrapping="Wrap"
+                       Foreground="{DynamicResource WorkbenchMuted}"/>
+        </StackPanel>
+    </DockPanel>
+</Window>

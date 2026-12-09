@@ -1,0 +1,13 @@
+bin/
+obj/
+publish/
+.vs/
+.tmp/
+.dotnet/
+.templateengine/
+licenses/
+obj/
+Tasks/
+
+*.user
+*.suo

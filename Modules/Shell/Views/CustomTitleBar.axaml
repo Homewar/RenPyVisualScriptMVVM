@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RenPyVisualScriptMVVM.Modules.Shell.Views.CustomTitleBar"
+             x:Name="Root"
+             Height="34"
+             >
+
+    <Border Background="{DynamicResource WorkbenchChrome}"
+            BorderBrush="{DynamicResource WorkbenchBorder}"
+            BorderThickness="0,0,0,1">
+
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+            <TextBlock Text="{ReflectionBinding $parent[Window].Title}" MaxWidth="190"
+                       TextTrimming="CharacterEllipsis" Margin="10,0,8,0" VerticalAlignment="Center"
+                       FontWeight="SemiBold" Foreground="{DynamicResource WorkbenchText}"
+                       IsVisible="{Binding !HasLeftContent, ElementName=Root}"/>
+            <!-- Slot for Menu -->
+            <ContentControl Grid.Column="1"
+                            Content="{Binding LeftContent, ElementName=Root}"
+                            VerticalAlignment="Center"/>
+
+            <!-- Drag area -->
+            <Border Grid.Column="2"
+                    Background="Transparent"
+                    PointerPressed="DragArea_OnPointerPressed"/>
+
+            <!-- Slot for right status text -->
+            <ContentControl Grid.Column="3"
+                            Content="{Binding RightContent, ElementName=Root}"
+                            VerticalAlignment="Center"
+                            Margin="12,0"/>
+
+            <!-- Window buttons -->
+            <StackPanel Grid.Column="4"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Stretch">
+
+                <Button Width="40"
+                        Height="34"
+                        Padding="0"
+                        Margin="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        CornerRadius="0"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        ToolTip.Tip="Minimize" Click="MinimizeButton_OnClick">
+                    <PathIcon Width="11" Height="11" Data="{DynamicResource WorkbenchMinimizeIcon}"/>
+                </Button>
+
+                <Button Width="40"
+                        Height="34"
+                        Padding="0"
+                        Margin="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        CornerRadius="0"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        IsEnabled="{ReflectionBinding $parent[Window].CanResize}" ToolTip.Tip="Maximize or restore" Click="MaximizeButton_OnClick">
+                    <PathIcon Width="11" Height="11" Data="{DynamicResource WorkbenchMaximizeIcon}"/>
+                </Button>
+
+                <Button Width="40"
+                        Height="34"
+                        Padding="0"
+                        Margin="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        CornerRadius="0"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        ToolTip.Tip="Close" Click="CloseButton_OnClick">
+                    <PathIcon Width="11" Height="11" Data="{DynamicResource WorkbenchCloseIcon}"/>
+                </Button>
+
+            </StackPanel>
+
+        </Grid>
+    </Border>
+</UserControl>

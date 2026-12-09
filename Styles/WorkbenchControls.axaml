@@ -1,0 +1,90 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style Selector=":is(Window)">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchBackground}"/>
+        <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+        <Setter Property="FontSize" Value="{DynamicResource WorkbenchBodySize}"/>
+    </Style>
+    <Style Selector="Button, ToggleButton">
+        <Setter Property="Padding" Value="10,5"/>
+        <Setter Property="MinHeight" Value="28"/>
+        <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <Style Selector="Button.icon, ToggleButton.icon">
+        <Setter Property="Padding" Value="6"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.primary">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchAction}"/>
+        <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+    </Style>
+    <Style Selector="Button.danger">
+        <Setter Property="Foreground" Value="{DynamicResource WorkbenchError}"/>
+    </Style>
+    <Style Selector=":is(Button):disabled, ToggleButton:disabled">
+        <Setter Property="Opacity" Value="0.55"/>
+    </Style>
+    <Style Selector="TextBox, ComboBox, NumericUpDown">
+        <Setter Property="MinHeight" Value="28"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+        <Setter Property="Background" Value="{DynamicResource WorkbenchInput}"/>
+    </Style>
+    <Style Selector="CheckBox, RadioButton">
+        <Setter Property="MinHeight" Value="28"/>
+    </Style>
+    <Style Selector="Slider, ProgressBar">
+        <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+    </Style>
+    <Style Selector="TabItem">
+        <Setter Property="FontSize" Value="{DynamicResource WorkbenchBodySize}"/>
+        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="Padding" Value="10,5"/>
+    </Style>
+    <Style Selector="TabItem:selected /template/ Border#PART_SelectedPipe">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchAccent}"/>
+        <Setter Property="MaxHeight" Value="2"/>
+    </Style>
+    <Style Selector="MenuItem, TreeViewItem, ListBoxItem">
+        <Setter Property="MinHeight" Value="28"/>
+    </Style>
+    <Style Selector="ContextMenu, ToolTip, FlyoutPresenter">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchPopup}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <Style Selector="Expander.explorer /template/ ToggleButton">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
+    </Style>
+    <Style Selector="Expander.explorer /template/ ToggleButton:pointerover">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchHover}"/>
+    </Style>
+    <Style Selector="Expander.explorer">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="6,3"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="GridSplitter:pointerover, GridSplitter:pressed">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchAction}"/>
+    </Style>
+    <Style Selector="TextBlock.panelTitle">
+        <Setter Property="FontSize" Value="{DynamicResource WorkbenchCaptionSize}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+    </Style>
+    <Style Selector="TextBlock.sectionTitle">
+        <Setter Property="FontSize" Value="{DynamicResource WorkbenchTitleSize}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Border.toolbar, Border.statusbar, Border.dialogActions">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchChrome}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+        <Setter Property="Padding" Value="8,4"/>
+    </Style>
+    <Style Selector="Border.toolbar"><Setter Property="BorderThickness" Value="0,0,0,1"/></Style>
+    <Style Selector="Border.statusbar, Border.dialogActions"><Setter Property="BorderThickness" Value="0,1,0,0"/></Style>
+</Styles>

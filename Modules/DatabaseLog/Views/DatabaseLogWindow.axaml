@@ -1,0 +1,49 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RenPyVisualScriptMVVM.Modules.DatabaseLog.ViewModels"
+        xmlns:views="clr-namespace:RenPyVisualScriptMVVM.Modules.Shell.Views"
+        x:Class="RenPyVisualScriptMVVM.Modules.DatabaseLog.Views.DatabaseLogWindow"
+        x:DataType="vm:DatabaseLogWindowViewModel"
+        Width="980"
+        Height="620"
+        MinWidth="520"
+        MinHeight="420"
+        Background="{DynamicResource WorkbenchBackground}"
+        Title="Database Log">
+
+    <DockPanel>
+    <views:CustomTitleBar DockPanel.Dock="Top"/>
+    <Grid RowDefinitions="Auto,*" Margin="12" RowSpacing="10">
+        <Border Grid.Row="0" Classes="toolbar">
+        <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+            <Button Content="Copy All" Click="CopyAll_OnClick"/>
+            <Button Content="Clear" Command="{Binding ClearCmd}"/>
+        </StackPanel>
+        <TextBlock Classes="panelTitle" Text="DATABASE OUTPUT" VerticalAlignment="Center"/>
+        </DockPanel>
+        </Border>
+
+        <Border Grid.Row="1"
+                Background="{DynamicResource WorkbenchPanel}"
+                BorderBrush="{DynamicResource WorkbenchBorder}"
+                BorderThickness="1">
+            <ListBox x:Name="LogListBox"
+                     ItemsSource="{Binding Entries}"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     FontFamily="{DynamicResource WorkbenchCodeFont}"
+                     FontSize="12">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding DisplayText}"
+                                   Foreground="{DynamicResource WorkbenchText}"
+                                   TextWrapping="Wrap"
+                                   Margin="6,3"/>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+    </Grid>
+    </DockPanel>
+</Window>

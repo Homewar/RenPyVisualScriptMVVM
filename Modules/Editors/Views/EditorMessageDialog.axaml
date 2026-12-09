@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:RenPyVisualScriptMVVM.Modules.Shell.Views"
+        x:Class="RenPyVisualScriptMVVM.Modules.Editors.Views.EditorMessageDialog"
+        Width="520"
+        Height="240"
+        MinWidth="420"
+        MinHeight="180"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WorkbenchBackground}">
+
+  <DockPanel>
+  <views:CustomTitleBar DockPanel.Dock="Top"/>
+  <Grid RowDefinitions="*,Auto" Margin="16" RowSpacing="12">
+    <ScrollViewer Grid.Row="0">
+      <TextBox x:Name="MessageTextBox"
+               IsReadOnly="True"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               Foreground="{DynamicResource WorkbenchText}"
+               Background="{DynamicResource WorkbenchPanel}"
+               BorderBrush="{DynamicResource WorkbenchBorder}"/>
+    </ScrollViewer>
+
+    <StackPanel Grid.Row="1"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8">
+      <Button Content="Copy"
+              Width="90"
+              Click="Copy_OnClick"/>
+      <Button Classes="primary" Content="OK"
+              Width="90"
+              IsDefault="True"
+              Click="Ok_OnClick"/>
+    </StackPanel>
+  </Grid>
+  </DockPanel>
+</Window>

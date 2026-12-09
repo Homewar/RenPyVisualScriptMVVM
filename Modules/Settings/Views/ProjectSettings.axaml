@@ -1,0 +1,35 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+		xmlns:pg="clr-namespace:Avalonia.PropertyGrid.Controls;assembly=Avalonia.PropertyGrid"
+		xmlns:vm="using:RenPyVisualScriptMVVM.Modules.Settings.ViewModels"
+        xmlns:views="clr-namespace:RenPyVisualScriptMVVM.Modules.Shell.Views"
+        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        x:Class="RenPyVisualScriptMVVM.Modules.Settings.Views.ProjectSettings"
+		x:DataType="vm:ProjectSettingsViewModel"
+        Title="ProjectSettings"
+		RequestedThemeVariant="Dark"
+		>
+	<Design.DataContext>
+		<vm:ProjectSettingsViewModel/>
+	</Design.DataContext>
+
+	
+	
+    <DockPanel>
+        <views:CustomTitleBar DockPanel.Dock="Top"/>
+        <Border DockPanel.Dock="Top" Classes="toolbar" Padding="14,9">
+            <StackPanel Spacing="3">
+                <TextBlock Classes="panelTitle" Text="PROJECT INSPECTOR"/>
+                <TextBlock Classes="sectionTitle" Text="Project Settings"/>
+            </StackPanel>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Classes="dialogActions" Padding="12,7">
+            <Button Classes="primary" HorizontalAlignment="Right" Command="{Binding SaveProjectSettings}" Content="Save Settings"/>
+        </Border>
+        <ScrollViewer Margin="10" HorizontalScrollBarVisibility="Disabled">
+            <pg:PropertyGrid DataContext="{Binding EditedSettings}" NameWidth="190"/>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

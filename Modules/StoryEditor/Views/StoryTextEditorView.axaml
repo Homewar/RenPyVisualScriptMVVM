@@ -1,0 +1,283 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ae="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
+             xmlns:vm="using:RenPyVisualScriptMVVM.Modules.StoryEditor.ViewModels"
+             xmlns:preview="using:RenPyVisualScriptMVVM.Modules.StoryEditor.Services"
+             xmlns:models="using:RenPyVisualScriptMVVM.Modules.StoryEditor.Models"
+             xmlns:graphModels="using:RenPyVisualScriptMVVM.Modules.GraphEditor.Models"
+             x:Class="RenPyVisualScriptMVVM.Modules.StoryEditor.Views.StoryTextEditorView"
+             x:DataType="vm:StoryTextEditorWindowViewModel"
+             mc:Ignorable="d"
+             d:DesignWidth="1280"
+             d:DesignHeight="780"
+             Background="{DynamicResource WorkbenchPanel}">
+
+    <UserControl.Styles>
+
+        <Style Selector="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+
+        <Style Selector="ListBoxItem">
+            <Setter Property="Margin" Value="0,3"/>
+            <Setter Property="Padding" Value="7,4"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <Style Selector="ListBoxItem:pointerover">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchControl}"/>
+        </Style>
+
+        <Style Selector="ListBoxItem:selected">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid x:Name="StoryLayout"
+          Background="{DynamicResource WorkbenchPanel}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="270" MinWidth="165"/>
+            <ColumnDefinition Width="8"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" x:Name="StoryLabelsPanel"
+                Background="{DynamicResource WorkbenchInput}"
+                BorderBrush="{DynamicResource WorkbenchControl}"
+                BorderThickness="0,0,1,0"
+                Padding="8">
+
+            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto"
+                  RowSpacing="8">
+                <Grid Grid.Row="0"
+                      ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Routes"
+                               Foreground="{DynamicResource WorkbenchText}"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"/>
+
+                    <Border Grid.Column="1"
+                            Background="{DynamicResource WorkbenchSelection}"
+                            CornerRadius="4"
+                            Padding="8,3">
+                        <TextBlock Text="{Binding Routes.Count}"
+                                   Foreground="{DynamicResource WorkbenchAccent}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"/>
+                    </Border>
+                </Grid>
+
+                <Border Grid.Row="1"
+                        Background="{DynamicResource WorkbenchBackground}"
+                        BorderBrush="{DynamicResource WorkbenchControl}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="6">
+                    <ListBox x:Name="StoryRoutes" ItemsSource="{Binding Routes}"
+                             SelectionChanged="StoryNavigation_OnSelectionChanged"
+                             MaxHeight="190"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="graphModels:StoryRoute">
+                                <Grid ColumnDefinitions="*,Auto"
+                                      ColumnSpacing="8">
+                                    <TextBlock Text="{Binding Name}"
+                                               Foreground="{DynamicResource WorkbenchText}"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"/>
+
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding NodeTitles.Count, StringFormat='{}{0} labels'}"
+                                               Foreground="{DynamicResource WorkbenchAccent}"
+                                               FontSize="12"
+                                               VerticalAlignment="Center"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+
+                <Grid Grid.Row="2"
+                      ColumnDefinitions="*,Auto"
+                      Margin="0,4,0,0">
+                    <TextBlock Text="Labels"
+                               Foreground="{DynamicResource WorkbenchText}"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"/>
+
+                    <Border Grid.Column="1"
+                            Background="{DynamicResource WorkbenchSelection}"
+                            CornerRadius="4"
+                            Padding="8,3">
+                        <TextBlock Text="{Binding Labels.Count}"
+                                   Foreground="{DynamicResource WorkbenchAccent}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"/>
+                    </Border>
+                </Grid>
+
+                <Border Grid.Row="3"
+                        Background="{DynamicResource WorkbenchBackground}"
+                        BorderBrush="{DynamicResource WorkbenchControl}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="6">
+                    <ListBox x:Name="StoryLabels" ItemsSource="{Binding Labels}"
+                             SelectionChanged="StoryNavigation_OnSelectionChanged"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:StoryTextLabelItem">
+                                <Grid ColumnDefinitions="*,Auto"
+                                      ColumnSpacing="10">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Name}"
+                                                   Foreground="{DynamicResource WorkbenchText}"
+                                                   FontSize="14"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"/>
+
+                                        <TextBlock Text="{Binding FilePath}"
+                                                   Foreground="{DynamicResource WorkbenchMuted}"
+                                                   FontSize="11"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                Spacing="2">
+                                        <TextBlock Text="{Binding FragmentCount}"
+                                                   Foreground="{DynamicResource WorkbenchAccent}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   HorizontalAlignment="Right"/>
+
+                                        <TextBlock Text="{Binding Line, StringFormat='line {0}'}"
+                                                   Foreground="{DynamicResource WorkbenchMuted}"
+                                                   FontSize="11"
+                                                   HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+                <Expander Grid.Row="4" Classes="explorer" Header="Scene cues">
+                    <ListBox ItemsSource="{Binding SceneCues}" MaxHeight="180" DoubleTapped="StoryCue_OnDoubleTapped">
+                        <ListBox.ItemTemplate><DataTemplate x:DataType="preview:StorySceneCue">
+                            <TextBlock Text="{Binding Summary}" ToolTip.Tip="{Binding Line, StringFormat='Line {0}'}" TextTrimming="CharacterEllipsis"/>
+                        </DataTemplate></ListBox.ItemTemplate>
+                    </ListBox>
+                </Expander>
+            </Grid>
+        </Border>
+
+        <GridSplitter Grid.Column="1" x:Name="StoryLabelsSplitter"
+                      Width="4"
+                      MinWidth="4"
+                      Background="{DynamicResource WorkbenchControl}"
+                      ResizeDirection="Columns"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch"/>
+
+        <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*" Margin="8" RowSpacing="6">
+            <Border Classes="toolbar">
+                <DockPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="5" DockPanel.Dock="Right">
+                        <Button Content="Save" Click="StorySave_OnClick" Classes="primary"/>
+                        <Button Content="Refresh" Command="{Binding RefreshCmd}"/>
+                    </StackPanel>
+                    <WrapPanel ItemSpacing="7" VerticalAlignment="Center">
+                        <Button Content="Labels" Click="ToggleStoryLabels_OnClick"
+                                ToolTip.Tip="Show or hide the labels and routes"/>
+                        <TextBlock Text="{Binding SelectedLabel.Name}" Classes="sectionTitle" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="StoryMode" SelectedIndex="0" SelectionChanged="StoryMode_OnChanged" ToolTip.Tip="Editor mode">
+                            <ComboBoxItem Content="Visual + Preview"/>
+                            <ComboBoxItem Content="Preview"/>
+                            <ComboBoxItem Content="Source"/>
+                            <ComboBoxItem Content="Visual + Source + Preview"/>
+                            <ComboBoxItem Content="Visual"/>
+                        </ComboBox>
+                        <ComboBox ItemsSource="{Binding SpeakerCodes}" SelectedItem="{Binding ActiveSpeakerCode, Mode=TwoWay}" MinWidth="105" ToolTip.Tip="Speaker"/>
+                        <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                    </WrapPanel>
+                </DockPanel>
+            </Border>
+            <Border Grid.Row="1" Classes="toolbar" x:Name="FormatToolbar">
+                <WrapPanel ItemSpacing="4" LineSpacing="4">
+                    <ToggleButton x:Name="BoldButton" Tag="b" Content="B" FontWeight="Bold" Click="StoryFormat_OnClick" ToolTip.Tip="Bold ? Ctrl+B"/>
+                    <ToggleButton x:Name="ItalicButton" Tag="i" Content="I" FontStyle="Italic" Click="StoryFormat_OnClick" ToolTip.Tip="Italic ? Ctrl+I"/>
+                    <ToggleButton x:Name="UnderlineButton" Tag="u" Content="U" Click="StoryFormat_OnClick" ToolTip.Tip="Underline ? Ctrl+U"/>
+                    <ToggleButton x:Name="StrikeButton" Tag="s" Content="S" Click="StoryFormat_OnClick" ToolTip.Tip="Strikethrough"/>
+                    <ComboBox x:Name="StoryFont" Width="155" PlaceholderText="Project font" ItemsSource="{Binding ProjectFonts}" SelectionChanged="StoryFont_OnChanged" ToolTip.Tip="Choose a font from the game folder"/>
+                    <ComboBox x:Name="StoryStyle" Width="118" PlaceholderText="Text style" ItemsSource="{Binding ProjectStyles}" SelectionChanged="StoryStyle_OnChanged" ToolTip.Tip="Apply a declared Ren'Py style"/>
+                    <NumericUpDown x:Name="StoryFontSize" Width="85" Minimum="6" Maximum="150" Watermark="Size" Increment="1" ValueChanged="StoryFontSize_OnChanged"/>
+                    <Button Content="Import font" Click="StoryImportFont_OnClick" ToolTip.Tip="Copy a font you have permission to use into game/fonts"/>
+                    <Button Content="Color" Click="StoryColor_OnClick" ToolTip.Tip="Text color"/>
+                    <Button Content="Clear" Tag="*" Click="StoryFormat_OnClick" ToolTip.Tip="Return to inherited formatting"/>
+                    <Button Content="Insert" Click="StoryInsert_OnClick" ToolTip.Tip="Insert a dialogue or special element"/>
+                </WrapPanel>
+            </Border>
+            <Grid Grid.Row="2" RowDefinitions="*,6,0.55*" x:Name="DocumentArea">
+                <Grid x:Name="EditingArea" RowDefinitions="*,0">
+                    <ae:TextEditor x:Name="StoryTextEditor" IsReadOnly="{Binding IsSavingScene}" ShowLineNumbers="False" WordWrap="True" Padding="10"
+                                   Background="{DynamicResource WorkbenchBackground}" Foreground="{DynamicResource WorkbenchText}" FontSize="17"/>
+                    <Border Grid.Row="1" x:Name="StorySourcePanel" IsVisible="False" Classes="toolbar" Padding="8">
+                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="5">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="5">
+                                    <Button Content="Open script" Click="StoryOpenScript_OnClick"/>
+                                    <Button x:Name="ApplyStorySource" Content="Apply" Classes="primary" Click="StoryApplySource_OnClick"/>
+                                    <Button Content="Discard draft" Click="StoryDiscardSource_OnClick"/>
+                                </StackPanel>
+                                <TextBlock Classes="panelTitle" Text="ACTIVE DIALOGUE MARKUP" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <ae:TextEditor Grid.Row="1" x:Name="SourceContextEditor" IsReadOnly="{Binding IsSavingScene}" MinHeight="88" WordWrap="True" Padding="5"
+                                          FontFamily="{DynamicResource WorkbenchCodeFont}" Background="{DynamicResource WorkbenchBackground}"
+                                          Foreground="{DynamicResource WorkbenchText}"/>
+                            <TextBlock Grid.Row="2" x:Name="SourceDraftNotice" Foreground="{DynamicResource WorkbenchWarning}" TextWrapping="Wrap"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+                <GridSplitter Grid.Row="1" x:Name="PreviewSplitter" Height="6" HorizontalAlignment="Stretch"
+                              ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                              Background="{DynamicResource WorkbenchBorder}"/>
+                <Border Grid.Row="2" x:Name="StoryPreviewPanel" SizeChanged="PreviewPanel_OnSizeChanged" Classes="toolbar" Padding="8">
+                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="5">
+                        <WrapPanel ItemSpacing="5">
+                            <TextBlock Text="PREVIEW" Classes="panelTitle" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="PreviewMode" SelectedIndex="1" SelectionChanged="PreviewMode_OnChanged">
+                                <ComboBoxItem Content="Text"/><ComboBoxItem Content="Dialogue"/><ComboBoxItem Content="Scene"/><ComboBoxItem Content="NVL"/><ComboBoxItem Content="Choices"/>
+                            </ComboBox>
+                            <Button Content="Play" Click="PreviewPlay_OnClick"/>
+                            <Button Content="Stop" Click="PreviewStop_OnClick"/>
+                            <Button Content="Reveal" Click="PreviewReveal_OnClick"/>
+                            <Slider Width="64" Minimum="0.3" Maximum="1" Value="1" ValueChanged="PreviewZoom_OnChanged" ToolTip.Tip="Preview zoom"/>
+                            <Button Content="Test variable" Click="PreviewVariable_OnClick"/>
+                            <Button Content="Continue" x:Name="PreviewContinue" IsVisible="False" Click="PreviewContinue_OnClick"/>
+                        </WrapPanel>
+                        <Viewbox Grid.Row="1" x:Name="PreviewViewport" Stretch="Uniform" Margin="0,3">
+                            <Canvas x:Name="PreviewStage" Background="{DynamicResource WorkbenchBackground}" ClipToBounds="True">
+                                <Image x:Name="PreviewBackground" Stretch="UniformToFill"/>
+                                <Border x:Name="PreviewDialogueBackground" Background="#D5212328"/>
+                                <Image x:Name="PreviewTextbox" Stretch="Fill"/>
+                                <TextBlock x:Name="PreviewSpeaker" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="PreviewText" TextWrapping="Wrap"/>
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Grid.Row="2" x:Name="PreviewNotice" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

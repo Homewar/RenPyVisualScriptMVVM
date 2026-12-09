@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:RenPyVisualScriptMVVM.Modules.Shell.Views"
+        x:Class="RenPyVisualScriptMVVM.Modules.Editors.Views.TextInputDialog"
+        Width="420"
+        Height="170"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WorkbenchBackground}">
+
+  <DockPanel>
+  <views:CustomTitleBar DockPanel.Dock="Top"/>
+  <StackPanel Margin="16" Spacing="10">
+    <TextBlock x:Name="LabelTextBlock"
+               Foreground="{DynamicResource WorkbenchText}"/>
+
+    <TextBox x:Name="InputTextBox"
+             Background="{DynamicResource WorkbenchPanel}"
+             Foreground="{DynamicResource WorkbenchText}"
+             BorderBrush="{DynamicResource WorkbenchBorder}"
+             CaretBrush="{DynamicResource WorkbenchText}"/>
+
+    <StackPanel Orientation="Horizontal"
+                Spacing="8"
+                HorizontalAlignment="Right">
+      <Button Content="Cancel"
+              Width="90"
+              IsCancel="True"
+              Click="Cancel_OnClick"/>
+      <Button Classes="primary" Content="OK"
+              Width="90"
+              IsDefault="True"
+              Click="Ok_OnClick"/>
+    </StackPanel>
+  </StackPanel>
+  </DockPanel>
+</Window>

@@ -1,0 +1,780 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:controls="using:RenPyVisualScriptMVVM.Modules.GraphEditor.Controls"
+        xmlns:models="using:RenPyVisualScriptMVVM.Modules.GraphEditor.Models"
+        mc:Ignorable="d"
+        d:DesignWidth="1280"
+        d:DesignHeight="780"
+        x:Class="RenPyVisualScriptMVVM.Modules.GraphEditor.Views.GraphEditorView">
+
+    <UserControl.Styles>
+
+        <Style Selector="Border.graphTools">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Padding" Value="2"/>
+        </Style>
+        <Style Selector="Border.zoomTools">
+            <Setter Property="Opacity" Value="0.72"/>
+        </Style>
+        <Style Selector="Border.zoomTools:pointerover, Border.zoomTools:focus-within">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="Button.graphTool">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="MinWidth" Value="24"/>
+            <Setter Property="MinHeight" Value="24"/>
+            <Setter Property="Padding" Value="4,1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.sideTab">
+            <Setter Property="Width" Value="18"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+
+        <!-- Route input -->
+        <Style Selector="TextBox.route-input">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchInput}"/>
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource WorkbenchText}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="10,7"/>
+        </Style>
+
+        <Style Selector="TextBox.route-input /template/ Border#borderElement">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchInput}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+        </Style>
+
+        <Style Selector="TextBox.route-input:pointerover">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchInput}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+        </Style>
+
+        <Style Selector="TextBox.route-input:pointerover /template/ Border#borderElement">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchInput}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+        </Style>
+
+        <Style Selector="TextBox.route-input:focus">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchInput}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
+        </Style>
+
+        <Style Selector="TextBox.route-input:focus /template/ Border#borderElement">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchInput}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
+        </Style>
+
+        <Style Selector="TextBox.route-input:focus-within /template/ Border#PART_BorderElement">
+            <Setter Property="Background">
+                <SolidColorBrush Color="#15171B"/>
+            </Setter>
+        </Style>
+
+        <!-- Notes -->
+        <Style Selector="TextBox.note-editor">
+            <Setter Property="Background" Value="#F3D36B"/>
+            <Setter Property="Foreground" Value="Black"/>
+            <Setter Property="CaretBrush" Value="Black"/>
+            <Setter Property="BorderBrush" Value="#8F6A00"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="10,7"/>
+        </Style>
+
+        <Style Selector="TextBox.note-editor /template/ Border#borderElement">
+            <Setter Property="Background" Value="#F3D36B"/>
+            <Setter Property="BorderBrush" Value="#8F6A00"/>
+        </Style>
+
+        <Style Selector="TextBox.note-editor:pointerover">
+            <Setter Property="Background" Value="#F3D36B"/>
+            <Setter Property="BorderBrush" Value="#8F6A00"/>
+        </Style>
+
+        <Style Selector="TextBox.note-editor:pointerover /template/ Border#borderElement">
+            <Setter Property="Background" Value="#F3D36B"/>
+            <Setter Property="BorderBrush" Value="#8F6A00"/>
+        </Style>
+
+        <Style Selector="TextBox.note-editor:focus">
+            <Setter Property="Background" Value="#F3D36B"/>
+            <Setter Property="BorderBrush" Value="#6F5200"/>
+        </Style>
+
+        <Style Selector="TextBox.note-editor:focus /template/ Border#borderElement">
+            <Setter Property="Background" Value="#F3D36B"/>
+            <Setter Property="BorderBrush" Value="#6F5200"/>
+        </Style>
+
+        <Style Selector="TextBox.note-editor:focus-within /template/ Border#PART_BorderElement">
+            <Setter Property="Background">
+                <SolidColorBrush Color="#F3D36B"/>
+            </Setter>
+        </Style>
+
+        <!-- Lists -->
+        <Style Selector="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+
+        <Style Selector="ListBoxItem">
+            <Setter Property="Margin" Value="0,3"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+        </Style>
+
+        <Style Selector="ListBoxItem:pointerover">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchControl}"/>
+        </Style>
+
+        <Style Selector="ListBoxItem:selected">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <Style Selector="Button.graphConnectionBadge">
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel>
+
+        <TextBlock x:Name="StatsTextBlock" DockPanel.Dock="Bottom" Classes="panelTitle" Margin="8,4"
+                   Foreground="{DynamicResource WorkbenchAccent}" TextTrimming="CharacterEllipsis"/>
+
+        <Grid x:Name="GraphLayout" Background="{DynamicResource WorkbenchBackground}">
+
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="245" MinWidth="205"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="*" MinWidth="75"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="265" MinWidth="220"/>
+            </Grid.ColumnDefinitions>
+
+            <Grid Grid.Column="2" ClipToBounds="True">
+                <controls:GraphCanvas Background="Transparent" x:Name="GraphCanvas"/>
+
+                <controls:GraphMinimap x:Name="Minimap" Source="{Binding #GraphCanvas}" HorizontalAlignment="Right"
+                                       VerticalAlignment="Bottom" Margin="8" Width="140" Height="82"
+                                       ToolTip.Tip="Мини-карта. Нажмите или перетащите рамку, чтобы переместить камеру."/>
+                <controls:GraphProjectMap x:Name="FileGraphMap" IsVisible="False"/>
+                <Border x:Name="WalkPanel" Classes="graphTools" IsVisible="False"
+                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8,42,8,8" Width="255" Padding="6">
+                    <StackPanel Spacing="4">
+                        <Grid ColumnDefinitions="*,Auto,Auto">
+                            <TextBlock Text="Обход связей" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" x:Name="WalkBackButton" Content="←" Click="WalkBack" ToolTip.Tip="Предыдущий шаг"/>
+                            <Button Grid.Column="2" Content="×" Click="CloseWalk" ToolTip.Tip="Закрыть обход"/>
+                        </Grid>
+                        <TextBlock x:Name="WalkLocation" TextWrapping="Wrap"/>
+                        <ListBox x:Name="WalkChoices" MaxHeight="130" DoubleTapped="WalkChoiceTapped"
+                                 SelectionChanged="WalkChoiceChanged"/>
+                        <TextBlock x:Name="WalkConditionText" TextWrapping="Wrap"/>
+                        <Button x:Name="WalkNextButton" Content="Перейти по выбранной связи" Click="WalkNext"/>
+                        <Expander Header="Проверка условий и переменные">
+                            <StackPanel Spacing="4">
+                                <ListBox x:Name="WalkVariableList" MaxHeight="110" SelectionChanged="WalkVariableSelected"/>
+                                <TextBox x:Name="WalkVariableName" Watermark="Имя переменной"/>
+                                <TextBox x:Name="WalkVariableValue" Watermark="True, False или целое число"/>
+                                <Button x:Name="WalkSetVariableButton" Content="Задать значение" Click="SetWalkVariable"/>
+                                <TextBlock x:Name="WalkVariableMessage" TextWrapping="Wrap"/>
+                                <TextBlock Text="Упрощённая проверка условий Ren’Py" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource WorkbenchMuted}"/>
+                            </StackPanel>
+                        </Expander>
+                        <Expander Header="Маршруты обхода">
+                            <StackPanel Spacing="4">
+                                <ListBox x:Name="WalkTrailList" MaxHeight="110"/>
+                                <TextBox x:Name="WalkScenarioName" Watermark="Название маршрута"/>
+                                <ComboBox x:Name="WalkScenarioPicker" HorizontalAlignment="Stretch"
+                                          AutomationProperties.Name="Сохранённые маршруты"/>
+                                <WrapPanel>
+                                    <Button x:Name="WalkSaveButton" Content="Сохранить" Click="SaveWalkScenario"/>
+                                    <Button x:Name="WalkReplayButton" Content="Открыть" Click="ReplayWalkScenario"/>
+                                    <Button Content="Удалить" Click="DeleteWalkScenario"/>
+                                    <Button Content="С начала" Click="RestartWalk"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="WalkScenarioMessage" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="ChapterPanel" Classes="graphTools" IsVisible="False"
+                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,42,8,8" Width="305" Padding="6">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Главы и группы" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Content="×" Click="CloseChapters" ToolTip.Tip="Закрыть список глав"/>
+                        </Grid>
+                        <ListBox x:Name="ChapterList" MaxHeight="220" DoubleTapped="ChapterTapped" KeyDown="ChapterKeyDown"/>
+                        <TextBox x:Name="ChapterName" Watermark="Название новой главы"/>
+                        <WrapPanel>
+                            <Button Content="Создать из выделения" Click="CreateChapter"/>
+                            <Button Content="Открыть" Click="EnterSelectedChapter"/>
+                            <Button Content="Переименовать" Click="RenameSelectedChapter"/>
+                            <Button Content="Удалить группу" Click="DeleteSelectedChapter"/>
+                            <Button x:Name="RemoveChapterSelectionButton" Content="Убрать сцены из главы" Click="RemoveChapterSelection"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="BookmarkPanel" Classes="graphTools" IsVisible="False"
+                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,42,8,8" Width="305" Padding="6">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Закладки камеры" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Content="×" Click="CloseBookmarks" ToolTip.Tip="Закрыть закладки"/>
+                        </Grid>
+                        <TextBox x:Name="BookmarkName" Watermark="Название закладки"/>
+                        <ListBox x:Name="BookmarkResults" MaxHeight="220" DoubleTapped="BookmarkTapped"/>
+                        <WrapPanel>
+                            <Button Content="Сохранить вид" Click="SaveBookmark"/>
+                            <Button Content="Перейти" Click="GoToBookmark"/>
+                            <Button Content="Удалить" Click="RemoveBookmark"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="GraphOverviewPanel" Classes="graphTools" IsVisible="False"
+                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,42,8,8" Width="305" Padding="6">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Проект / Файлы" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Content="×" Click="CloseFileOverview" ToolTip.Tip="Закрыть обзор"/>
+                        </Grid>
+                        <ToggleButton x:Name="ShowFileGraphToggle" Content="Карта файлов" IsCheckedChanged="ShowFileGraphChanged"
+                                      HorizontalAlignment="Stretch"/>
+                        <ComboBox x:Name="GraphFileFilter" SelectionChanged="GraphFileSelected"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Файл сценария"/>
+                        <ListBox x:Name="GraphFileTransitions" DoubleTapped="GraphFileTransitionTapped"
+                                 KeyDown="GraphFileTransitionKeyDown" MaxHeight="220"/>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="ScenePreviewPanel" Classes="graphTools" IsVisible="False"
+                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8,42,8,8" Width="300" Padding="6">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock x:Name="ScenePreviewTitle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Content="×" Click="CloseScenePreview" ToolTip.Tip="Закрыть предпросмотр"/>
+                        </Grid>
+                        <TextBlock Text="По исходному коду сцены, без исполнения Ren'Py" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource WorkbenchMuted}"/>
+                        <Border x:Name="ScenePreviewImage" Height="140" IsVisible="False"
+                                ToolTip.Tip="Первое распознанное изображение сцены"/>
+                        <ScrollViewer MaxHeight="265">
+                            <SelectableTextBlock x:Name="ScenePreviewBody" TextWrapping="Wrap"/>
+                        </ScrollViewer>
+                        <WrapPanel>
+                            <Button x:Name="SceneSourceButton" Content="Код" Click="OpenSceneSource"/>
+                            <Button x:Name="SceneStoryButton" Content="Редактор сюжета" Click="OpenSceneInStoryEditor"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="GraphSearchPanel" Classes="graphTools" IsVisible="False"
+                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,42,8,8" MaxWidth="440" Padding="6" ZIndex="2">
+                    <StackPanel Spacing="4">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox x:Name="GraphSearchText" Watermark="Метка, файл или текст сцены" TextChanged="GraphSearchChanged" KeyDown="GraphSearchKeyDown"/>
+                            <Button Grid.Column="1" Classes="graphTool" Content="×" Click="CloseGraphSearch" ToolTip.Tip="Закрыть поиск"/>
+                        </Grid>
+                        <ComboBox x:Name="GraphSearchMode" SelectedIndex="0" SelectionChanged="GraphSearchModeChanged"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Режим поиска">
+                            <ComboBoxItem Content="Поиск сцен"/>
+                            <ComboBoxItem Content="Карта диагностики"/>
+                            <ComboBoxItem Content="Персонажи в сценах"/>
+                            <ComboBoxItem Content="Обращения к переменным"/>
+                            <ComboBoxItem Content="Готовность сцен"/>
+                            <ComboBoxItem Content="Сюжетные развилки и концовки"/>
+                            <ComboBoxItem Content="Теги сцен"/>
+                        </ComboBox>
+                        <ListBox x:Name="GraphSearchResults" MaxHeight="240" DoubleTapped="GraphSearchResultTapped" KeyDown="GraphSearchKeyDown"/>
+                        <TextBlock x:Name="GraphSearchCount" Foreground="{DynamicResource WorkbenchMuted}"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="graphTools" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8">
+                    <StackPanel Orientation="Horizontal" Spacing="1">
+                        <ToggleButton x:Name="DrawSectionToggle" Classes="graphTool" Click="ToggleSectionTool"
+                                      AutomationProperties.Name="Нарисовать файловую область" ToolTip.Tip="Нарисовать файловую область">
+                            <PathIcon Width="15" Height="15" Data="M1,1 H15 V15 H1 Z M3,3 V13 H13 V3 Z M5,5 H11 V7 H5 Z"/>
+                        </ToggleButton>
+                        <Button Classes="graphTool" Click="OnCreateRegionClick" AutomationProperties.Name="Новая файловая область" ToolTip.Tip="Новая файловая область">
+                            <PathIcon Width="16" Height="16" Data="M1,3 L8,3 10,5 19,5 19,9 17,9 17,7 3,7 3,16 9,16 9,18 1,18 Z M13,10 L15,10 15,13 18,13 18,15 15,15 15,18 13,18 13,15 10,15 10,13 13,13 Z"/>
+                        </Button>
+                        <Button Classes="graphTool" Click="OnAddRegionClick" AutomationProperties.Name="Добавить существующий файл" ToolTip.Tip="Добавить существующий файл">
+                            <PathIcon Width="15" Height="15" Data="M4,1 L12,1 17,6 17,18 10,18 10,16 15,16 15,8 10,8 10,3 6,3 6,8 4,8 Z M12,4 L12,6 14,6 Z M0,12 L5,12 5,9 10,13 5,17 5,14 0,14 Z"/>
+                        </Button>
+                        <Button Classes="graphTool" Click="OnSaveClick" AutomationProperties.Name="Сохранить граф" ToolTip.Tip="Сохранить граф (Ctrl+S)">
+                            <PathIcon Width="14" Height="14" Data="{DynamicResource WorkbenchSaveIcon}"/>
+                        </Button>
+                        <Separator Width="1" Margin="2,3" Background="{DynamicResource WorkbenchBorder}"/>
+                        <Button x:Name="GraphSearchButton" Classes="graphTool" Click="OpenGraphSearch" AutomationProperties.Name="Поиск по графу" ToolTip.Tip="Поиск по графу (Ctrl+F)">
+                            <PathIcon Width="15" Height="15" Data="M7,1 A6,6 0 1 1 7,13 A6,6 0 0 1 7,1 M7,3 A4,4 0 1 0 7,11 A4,4 0 0 0 7,3 M11,12 L12,11 18,17 17,18 Z"/>
+                        </Button>
+                        <Button x:Name="ViewOptionsButton" Classes="graphTool" AutomationProperties.Name="Вид графа" ToolTip.Tip="Вид графа">
+                            <PathIcon Width="15" Height="15" Data="M1,4 L5,4 5,2 7,2 7,4 17,4 17,6 7,6 7,8 5,8 5,6 1,6 Z M1,12 L11,12 11,10 13,10 13,12 17,12 17,14 13,14 13,16 11,16 11,14 1,14 Z"/>
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedRight">
+                                    <ScrollViewer MaxHeight="430">
+                                        <StackPanel Spacing="4" Width="235">
+                                            <Button x:Name="AutoLayoutButton" Content="По сюжету" Click="AutoLayout_OnClick" HorizontalAlignment="Stretch" ToolTip.Tip="Разложить по ходу сюжета (Ctrl+Shift+L)"/>
+                                            <Button x:Name="FileLayoutButton" Content="По файлам" Click="FileLayout_OnClick" HorizontalAlignment="Stretch"/>
+                                            <Button Content="Закладки камеры" Click="OpenBookmarks"/>
+                                            <Button Content="Главы и группы" Click="OpenChapters"/>
+                                            <Button x:Name="OpenFileOverviewButton" Content="Обзор файлов" Click="OpenFileOverview"/>
+                                            <Button Content="Изолировать сюжетную ветку" Click="IsolateGraphBranch"/>
+                                            <Button Content="Изолировать выделение" Click="IsolateGraphSelection"/>
+                                            <Button Content="Показать весь граф" Click="ClearGraphIsolation"/>
+                                            <Button Content="Предпросмотр сцены" Click="OpenScenePreview"/>
+                                            <Button x:Name="OpenWalkButton" Content="Обход связей" Click="OpenWalk" HorizontalAlignment="Stretch"/>
+                                            <Button Content="Группа из выделения" Click="CreatePlanningGroup"/>
+                                            <Button Content="Черновик сцены" Click="CreatePlanningDraft"/>
+                                            <Button Content="Закрепить выделенные узлы" Click="LockGraphSelection"/>
+                                            <Button Content="Открепить выделенные узлы" Click="UnlockGraphSelection"/>
+                                            <Button Content="Вынести сцены в новый файл…" Click="SplitSelectedScenes"/>
+                                            <Button x:Name="CopyGraphScenesButton" Content="Копировать сцены" Click="CopyGraphScenes" ToolTip.Tip="Ctrl+C"/>
+                                            <Button x:Name="PasteGraphScenesButton" Content="Вставить сцены" Click="PasteGraphScenes" ToolTip.Tip="Ctrl+V"/>
+                                            <Button x:Name="DuplicateGraphScenesButton" Content="Дублировать сцены" Click="DuplicateGraphScenes" ToolTip.Tip="Ctrl+D"/>
+                                            <Button Content="Разложить выделение" Click="ArrangeGraphSelection"/>
+                                            <Button Content="Разложить текущий файл" Click="ArrangeGraphFile"/>
+                                            <Button Content="Выровнять выделенные по Y" Click="AlignGraphSelection" HorizontalAlignment="Stretch"/>
+                                            <Button Content="Распределить выделенные по X" Click="DistributeGraphSelection" HorizontalAlignment="Stretch"/>
+                                            <Separator/>
+                                            <ToggleButton Content="Границы файлов" IsChecked="True" IsCheckedChanged="GraphFramesChanged" HorizontalAlignment="Stretch"/>
+                                            <ToggleButton Content="Привязка к сетке" IsCheckedChanged="GraphSnapChanged" HorizontalAlignment="Stretch"/>
+                                            <ToggleButton x:Name="GraphGridToggle" Content="Сетка" IsChecked="True" IsCheckedChanged="GraphGrid_OnChanged" HorizontalAlignment="Stretch"/>
+                                            <ToggleButton x:Name="MinimapToggle" Content="Мини-карта" IsChecked="True" IsCheckedChanged="Minimap_OnChanged" HorizontalAlignment="Stretch"/>
+                                            <ToggleButton Content="Связи выделенных узлов" IsCheckedChanged="GraphLocalConnectionsChanged" HorizontalAlignment="Stretch"/>
+                                            <ToggleButton x:Name="AllConnectionsToggle" Content="Все линии" IsChecked="True" IsCheckedChanged="AllConnections_OnChanged" HorizontalAlignment="Stretch"/>
+                                            <ToggleButton x:Name="TechnicalItemsToggle" Content="Служебное" IsCheckedChanged="TechnicalItems_OnChanged" HorizontalAlignment="Stretch"/>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="ChapterBreadcrumb" Classes="graphTools" IsVisible="False" Padding="3"
+                        HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8,8,154,48">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="ChapterBreadcrumbItems" Orientation="Horizontal" Spacing="3"/>
+                    </ScrollViewer>
+                </Border>
+
+                <Border x:Name="GraphZoomTools" Classes="graphTools zoomTools" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Classes="graphTool" Content="−" Click="GraphZoomOut_OnClick" AutomationProperties.Name="Уменьшить масштаб" ToolTip.Tip="Уменьшить масштаб"/>
+                        <Button Classes="graphTool" FontSize="11" Content="{Binding #GraphCanvas.ViewportZoom, StringFormat='{}{0:P0}'}" Click="GraphResetZoom_OnClick" ToolTip.Tip="Сбросить масштаб до 100% · Ctrl+0"/>
+                        <Button Classes="graphTool" Content="+" Click="GraphZoomIn_OnClick" AutomationProperties.Name="Увеличить масштаб" ToolTip.Tip="Увеличить масштаб"/>
+                        <Button Classes="graphTool" Click="GraphFit_OnClick" AutomationProperties.Name="Показать весь граф" ToolTip.Tip="Показать весь граф · Home"><PathIcon Width="12" Height="12" Data="{DynamicResource WorkbenchFitIcon}"/></Button>
+                        <Button Classes="graphTool" Content="↶" Click="GraphCameraBack" AutomationProperties.Name="Назад по графу" ToolTip.Tip="Вернуться к предыдущему участку графа (Alt+←)"/>
+                        <Button Classes="graphTool" Click="GraphFocusStart_OnClick" AutomationProperties.Name="К началу истории" ToolTip.Tip="К началу истории"><PathIcon Width="11" Height="11" Data="{DynamicResource WorkbenchRunIcon}"/></Button>
+                    </StackPanel>
+                </Border>
+
+                <Button x:Name="RoutesTab" Classes="sideTab" HorizontalAlignment="Left" Content="‹" Click="ToggleRoutes_OnClick" AutomationProperties.Name="Скрыть маршруты" ToolTip.Tip="Скрыть маршруты"/>
+                <Button x:Name="DetailsTab" Classes="sideTab" HorizontalAlignment="Right" Content="›" Click="ToggleDetails_OnClick" AutomationProperties.Name="Скрыть сведения" ToolTip.Tip="Скрыть сведения"/>
+            </Grid>
+
+            <!-- Splitter -->
+            <GridSplitter x:Name="RoutesSplitter" Width="8"
+                Grid.Column="1"
+                ResizeDirection="Columns"
+                ResizeBehavior="PreviousAndNext"
+                Background="Transparent"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"/>
+
+            <!-- Left sidebar -->
+            <Border Grid.Column="0" x:Name="RoutesPanel"
+                    Background="{DynamicResource WorkbenchPanel}"
+                    BorderBrush="{DynamicResource WorkbenchControl}"
+                    BorderThickness="0,0,1,0"
+                    Padding="10">
+
+                <Grid RowDefinitions="Auto,* ,Auto,*"
+                      RowSpacing="8">
+
+                    <!-- Routes header -->
+                    <Grid Grid.Row="0"
+                          ColumnDefinitions="*,Auto"
+                          ColumnSpacing="8">
+
+                        <StackPanel Spacing="3"
+                                    VerticalAlignment="Center">
+
+                            <TextBlock Text="Routes"
+                                       FontSize="15"
+                                       FontWeight="SemiBold"
+                                       Foreground="White"/>
+
+                            <TextBlock Text="Story paths"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource WorkbenchMuted}"/>
+
+                        </StackPanel>
+
+                        <Button Grid.Column="1"
+                                Content="Clear highlight"
+                                Classes="clear"
+                                Click="OnClearRouteHighlightClick"/>
+
+                    </Grid>
+
+                    <!-- Routes list -->
+                    <Border Grid.Row="1"
+                            Background="{DynamicResource WorkbenchBackground}"
+                            BorderBrush="{DynamicResource WorkbenchControl}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="6"
+                            MinHeight="120">
+
+                        <ListBox x:Name="RoutesListBox"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="models:StoryRoute">
+
+                                    <Grid ColumnDefinitions="*,Auto"
+                                          ColumnSpacing="8">
+
+                                        <Grid.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Rename"
+                                                          CommandParameter="{Binding}"
+                                                          Click="OnRenameRouteMenuItemClick"/>
+                                            </ContextMenu>
+                                        </Grid.ContextMenu>
+
+                                        <StackPanel Spacing="2">
+
+                                            <TextBlock Text="{Binding Name}"
+                                                       Foreground="{DynamicResource WorkbenchText}"
+                                                       FontSize="14"
+                                                       FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+
+                                            <TextBlock Text="Route"
+                                                       Foreground="{DynamicResource WorkbenchMuted}"
+                                                       FontSize="11"/>
+
+                                        </StackPanel>
+
+                                        <Border Grid.Column="1"
+                                                Background="{DynamicResource WorkbenchSelection}"
+                                                CornerRadius="999"
+                                                Padding="8,3"
+                                                VerticalAlignment="Center">
+
+                                            <TextBlock Text="{Binding NodeTitles.Count, StringFormat='{}{0} labels'}"
+                                                       Foreground="{DynamicResource WorkbenchAccent}"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"/>
+
+                                        </Border>
+
+                                    </Grid>
+
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+
+                        </ListBox>
+
+                    </Border>
+
+                    <!-- Labels header -->
+                    <StackPanel Grid.Row="2"
+                                Spacing="3"
+                                Margin="0,4,0,0">
+
+                        <TextBlock Text="Labels In Selected Route"
+                                   Foreground="White"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"/>
+
+                    </StackPanel>
+
+                    <!-- Labels list -->
+                    <Border Grid.Row="3"
+                            Background="{DynamicResource WorkbenchBackground}"
+                            BorderBrush="{DynamicResource WorkbenchControl}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="6"
+                            MinHeight="120">
+
+                        <ListBox x:Name="RouteNodesListBox"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+
+                                    <Grid ColumnDefinitions="Auto,*"
+                                          ColumnSpacing="8">
+
+                                        <Border Width="22"
+                                                Height="22"
+                                                CornerRadius="6"
+                                                Background="{DynamicResource WorkbenchSelection}"
+                                                VerticalAlignment="Center">
+
+                                            <TextBlock Text="#"
+                                                       Foreground="{DynamicResource WorkbenchAccent}"
+                                                       FontSize="12"
+                                                       FontWeight="Bold"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"/>
+
+                                        </Border>
+
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding}"
+                                                   Foreground="{DynamicResource WorkbenchText}"
+                                                   FontSize="14"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+
+                                    </Grid>
+
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+
+                        </ListBox>
+
+                    </Border>
+
+                </Grid>
+
+            </Border>
+
+            <!-- Splitter -->
+            <GridSplitter x:Name="DetailsSplitter" Width="8"
+                Grid.Column="3"
+                ResizeDirection="Columns"
+                ResizeBehavior="PreviousAndNext"
+                Background="Transparent"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"/>
+
+            <!-- Right label inspector -->
+            <Border Grid.Column="4" x:Name="DetailsPanel"
+                    Background="{DynamicResource WorkbenchPanel}"
+                    BorderBrush="{DynamicResource WorkbenchControl}"
+                    BorderThickness="1,0,0,0"
+                    Padding="10">
+
+                <Grid>
+                    <ScrollViewer x:Name="SceneInspectorContent">
+                        <Grid RowDefinitions="Auto,Auto,Auto,Auto"
+                              RowSpacing="8">
+
+                            <StackPanel Grid.Row="0"
+                                        Spacing="3">
+
+                                <TextBlock Text="Label Details"
+                                           FontSize="15"
+                                           FontWeight="SemiBold"
+                                           Foreground="White"/>
+
+                                <TextBlock Text="Status, speakers and local stats"
+                                           FontSize="10"
+                                           Foreground="{DynamicResource WorkbenchMuted}"/>
+
+                            </StackPanel>
+
+                            <Border Grid.Row="1"
+                                    Background="{DynamicResource WorkbenchBackground}"
+                                    BorderBrush="{DynamicResource WorkbenchControl}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="12">
+
+                                <StackPanel Spacing="10">
+
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="Selected Label"
+                                                   Foreground="{DynamicResource WorkbenchMuted}"
+                                                   FontSize="11"/>
+                                        <TextBlock x:Name="SelectedLabelNameTextBlock"
+                                                   Text="No label selected"
+                                                   Foreground="{DynamicResource WorkbenchText}"
+                                                   FontSize="16"
+                                                   FontWeight="SemiBold"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="Status"
+                                                   Foreground="{DynamicResource WorkbenchMuted}"
+                                                   FontSize="11"/>
+                                        <ComboBox x:Name="LabelStatusComboBox"
+                                                  SelectionChanged="OnLabelStatusSelectionChanged"
+                                                  IsEnabled="False"
+                                                  HorizontalAlignment="Stretch">
+                                            <ComboBoxItem Content="Запланировано"/>
+                                            <ComboBoxItem Content="Черновик"/>
+                                            <ComboBoxItem Content="В разработке"/>
+                                            <ComboBoxItem Content="Требует проверки"/>
+                                            <ComboBoxItem Content="Готов"/>
+                                            <ComboBoxItem Content="Требует переработки"/>
+                                        </ComboBox>
+                                    </StackPanel>
+
+                                    <StackPanel x:Name="SceneTagsPanel" Spacing="4" IsVisible="False">
+                                        <TextBlock Text="Теги" Foreground="{DynamicResource WorkbenchMuted}" FontSize="11"/>
+                                        <TextBox x:Name="SceneTagsText" Watermark="Теги через запятую" KeyDown="SceneTagsKeyDown"/>
+                                        <Button x:Name="ApplySceneTagsButton" Content="Применить теги" Click="ApplySceneTags"/>
+                                    </StackPanel>
+
+                                </StackPanel>
+
+                            </Border>
+
+                            <Border Grid.Row="2"
+                                    Background="{DynamicResource WorkbenchBackground}"
+                                    BorderBrush="{DynamicResource WorkbenchControl}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="12">
+
+                                <StackPanel Spacing="8">
+
+                                    <TextBlock Text="Speakers"
+                                               Foreground="White"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"/>
+
+                                    <ItemsControl x:Name="LabelSpeakersItemsControl">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource WorkbenchPanel}"
+                                                        CornerRadius="7"
+                                                        Padding="8,5"
+                                                        Margin="0,0,0,6">
+                                                    <TextBlock Text="{Binding}"
+                                                               Foreground="{DynamicResource WorkbenchText}"
+                                                               FontSize="13"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                </StackPanel>
+
+                            </Border>
+
+                            <Border Grid.Row="3"
+                                    Background="{DynamicResource WorkbenchBackground}"
+                                    BorderBrush="{DynamicResource WorkbenchControl}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="12">
+
+                                <StackPanel Spacing="10">
+
+                                    <TextBlock Text="Statistics"
+                                               Foreground="White"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"/>
+
+                                    <Grid ColumnDefinitions="*,Auto"
+                                          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                                          RowSpacing="8"
+                                          ColumnSpacing="10">
+
+                                        <TextBlock Text="Text lines" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                        <TextBlock x:Name="TextLineCountTextBlock" Grid.Column="1" Foreground="{DynamicResource WorkbenchText}" FontWeight="SemiBold"/>
+
+                                        <TextBlock Grid.Row="1" Text="Words" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                        <TextBlock x:Name="WordCountTextBlock" Grid.Row="1" Grid.Column="1" Foreground="{DynamicResource WorkbenchText}" FontWeight="SemiBold"/>
+
+                                        <TextBlock Grid.Row="2" Text="Characters" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                        <TextBlock x:Name="CharacterCountTextBlock" Grid.Row="2" Grid.Column="1" Foreground="{DynamicResource WorkbenchText}" FontWeight="SemiBold"/>
+
+                                        <TextBlock Grid.Row="3" Text="Statements" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                        <TextBlock x:Name="StatementCountTextBlock" Grid.Row="3" Grid.Column="1" Foreground="{DynamicResource WorkbenchText}" FontWeight="SemiBold"/>
+
+                                        <TextBlock Grid.Row="4" Text="Read time" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                        <TextBlock x:Name="ReadTimeTextBlock" Grid.Row="4" Grid.Column="1" Foreground="{DynamicResource WorkbenchText}" FontWeight="SemiBold"/>
+
+                                        <TextBlock Grid.Row="5" Text="Body lines" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                        <TextBlock x:Name="BodyLineCountTextBlock" Grid.Row="5" Grid.Column="1" Foreground="{DynamicResource WorkbenchText}" FontWeight="SemiBold"/>
+
+                                        <TextBlock Grid.Row="6" Text="Outgoing links" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                        <TextBlock x:Name="OutgoingLinkCountTextBlock" Grid.Row="6" Grid.Column="1" Foreground="{DynamicResource WorkbenchText}" FontWeight="SemiBold"/>
+
+                                        <TextBlock Grid.Row="7" Text="File" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                        <TextBlock x:Name="LabelFileTextBlock"
+                                                   Grid.Row="7"
+                                                   Grid.Column="1"
+                                                   Foreground="{DynamicResource WorkbenchText}"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   MaxWidth="170"/>
+
+                                    </Grid>
+
+                                </StackPanel>
+
+                            </Border>
+
+                        </Grid>
+                    </ScrollViewer>
+
+                    <ScrollViewer x:Name="TransitionInspectorContent" IsVisible="False">
+                        <StackPanel Spacing="7">
+                            <TextBlock Text="Переход" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="TransitionInspectorTitle" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="TransitionInspectorKind" Foreground="{DynamicResource WorkbenchMuted}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="TransitionInspectorCondition" TextWrapping="Wrap"/>
+                            <SelectableTextBlock x:Name="TransitionInspectorLocation" TextWrapping="Wrap"/>
+                            <WrapPanel>
+                                <Button Content="Начало" Click="FocusTransitionSource"/>
+                                <Button Content="Цель" Click="FocusTransitionTarget"/>
+                                <Button x:Name="OpenTransitionCodeButton" Content="Код" Click="OpenTransitionCode"/>
+                            </WrapPanel>
+                            <TextBlock Text="Комментарий к связи" Foreground="{DynamicResource WorkbenchMuted}"/>
+                            <TextBox x:Name="TransitionCommentText" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64"
+                                     Watermark="Комментарий редактора"/>
+                            <Button x:Name="ApplyTransitionCommentButton" Content="Применить комментарий" Click="ApplyTransitionComment"/>
+                            <TextBlock x:Name="TransitionInspectorMessage" Foreground="{DynamicResource WorkbenchMuted}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+            </Border>
+
+        </Grid>
+
+    </DockPanel>
+
+</UserControl>

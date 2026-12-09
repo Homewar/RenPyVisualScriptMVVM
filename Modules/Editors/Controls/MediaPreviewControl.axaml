@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RenPyVisualScriptMVVM.Modules.Editors.Controls.MediaPreviewControl">
+    <Grid RowDefinitions="*,Auto">
+        <ContentControl x:Name="VideoSurface" IsVisible="False"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        <Border Grid.Row="1" Padding="8" Background="{DynamicResource WorkbenchInput}">
+            <StackPanel Spacing="5">
+                <TextBlock x:Name="TrackName" Text="Select an audio track" TextTrimming="CharacterEllipsis"
+                           FontWeight="SemiBold"/>
+                <TextBlock x:Name="PlaybackError" IsVisible="False" TextWrapping="Wrap"
+                           Foreground="{DynamicResource WorkbenchWarning}"/>
+                <Slider x:Name="Timeline" Minimum="0" Maximum="1" Value="0" IsEnabled="False"
+                        SmallChange="1000" LargeChange="10000" ValueChanged="Seek_OnValueChanged"
+                        AutomationProperties.Name="Playback position"/>
+                <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="5">
+                    <Button x:Name="PlayButton" Click="Play_OnClick" IsEnabled="False" Content="Play"/>
+                    <Button Grid.Column="1" x:Name="StopButton" Click="Stop_OnClick" IsEnabled="False" Content="Stop"/>
+                    <TextBlock Grid.Column="2" x:Name="PlaybackTime" Text="0:00 / 0:00"
+                               VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource WorkbenchMuted}"/>
+                    <TextBlock Grid.Column="3" Text="Vol." FontSize="11" VerticalAlignment="Center"
+                               Foreground="{DynamicResource WorkbenchMuted}"/>
+                    <Slider Grid.Column="4" x:Name="Volume" Minimum="0" Maximum="100" Value="65" Width="62" SmallChange="5" LargeChange="10"
+                            ValueChanged="Volume_OnValueChanged" AutomationProperties.Name="Volume"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

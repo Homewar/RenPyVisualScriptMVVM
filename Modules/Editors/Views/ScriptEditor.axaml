@@ -1,0 +1,510 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:RenPyVisualScriptMVVM.Modules.Editors.ViewModels"
+        xmlns:projectModels="using:RenPyVisualScriptMVVM.Modules.Projects.Models"
+        xmlns:models="using:RenPyVisualScriptMVVM.Modules.Editors.Models"
+        xmlns:conv="using:RenPyVisualScriptMVVM.Modules.Editors.ViewModels"
+        xmlns:core="using:RenPyVisualScriptMVVM.Core.Models"
+        xmlns:local="clr-namespace:RenPyVisualScriptMVVM.Modules.Editors.Views"
+        xmlns:storyViews="clr-namespace:RenPyVisualScriptMVVM.Modules.StoryEditor.Views"
+        xmlns:editConv="using:RenPyVisualScriptMVVM.Modules.Editors.Converters"
+        xmlns:editCtrl="using:RenPyVisualScriptMVVM.Modules.Editors.Controls"
+        xmlns:views="clr-namespace:RenPyVisualScriptMVVM.Modules.Shell.Views"
+        mc:Ignorable="d"
+        d:DesignWidth="1920"
+        d:DesignHeight="1080"
+        x:Class="RenPyVisualScriptMVVM.Modules.Editors.Views.ScriptEditor"
+        x:DataType="vm:ScriptEditorViewModel"
+        RequestedThemeVariant="Dark"
+        Background="{DynamicResource WorkbenchBackground}"
+        MinWidth="740" MinHeight="500"
+        Title="{Binding ProjectName}"
+        SystemDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True">
+
+    <Window.Resources>
+        <editConv:ExplorerGeometryConverter x:Key="ExplorerGeometry"/>
+        <StreamGeometry x:Key="ExplorerSourceIcon">M5 2 L0 8 L5 14 L6 12 L3 8 L6 4 Z M11 2 L16 8 L11 14 L10 12 L13 8 L10 4 Z</StreamGeometry>
+        <StreamGeometry x:Key="ExplorerFilesIcon">M1 3 H6 L8 5 H15 V13 H1 Z</StreamGeometry>
+        <StreamGeometry x:Key="ExplorerLabelIcon">M1 2 H8 L15 9 L9 15 L1 7 Z M4 4 A1 1 0 1 0 4 6 A1 1 0 1 0 4 4</StreamGeometry>
+        <StreamGeometry x:Key="ExplorerAudioIcon">M6 2 L15 0 V10 A2.5 2.5 0 1 1 13 7.55 V4 L8 5 V12 A2.5 2.5 0 1 1 6 9.55 Z</StreamGeometry>
+        <StreamGeometry x:Key="ExplorerVideoIcon">M1 2 H15 V14 H1 Z M6 5 V11 L11 8 Z</StreamGeometry>
+        <StreamGeometry x:Key="ExplorerPlayIcon">M5 2 L14 8 L5 14 Z</StreamGeometry>
+        <StreamGeometry x:Key="ExplorerAssetIcon">M1 2 H15 V14 H1 Z M3 12 H13 L9 7 L7 10 L5 8 Z</StreamGeometry>
+        <StreamGeometry x:Key="ExplorerAddIcon">M7 1 H9 V7 H15 V9 H9 V15 H7 V9 H1 V7 H7 Z</StreamGeometry>
+        <DrawingBrush x:Key="ExplorerChecker" TileMode="Tile" DestinationRect="0,0,16,16" SourceRect="0,0,16,16">
+            <DrawingBrush.Drawing><DrawingGroup>
+                <GeometryDrawing Brush="#323740" Geometry="M0 0 H16 V16 H0 Z"/>
+                <GeometryDrawing Brush="#292D34" Geometry="M0 0 H8 V8 H0 Z M8 8 H16 V16 H8 Z"/>
+            </DrawingGroup></DrawingBrush.Drawing>
+        </DrawingBrush>
+        <SolidColorBrush x:Key="ActivityBarBackgroundBrush" Color="#181818"/>
+        <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#252526"/>
+        <SolidColorBrush x:Key="PanelRaisedBrush" Color="#2d2d30"/>
+        <SolidColorBrush x:Key="PreviewBackgroundBrush" Color="#1b1b1c"/>
+        <SolidColorBrush x:Key="PreviewSurfaceBrush" Color="#202022"/>
+        <SolidColorBrush x:Key="BorderBrush" Color="#3c3c3c"/>
+        <SolidColorBrush x:Key="SubtleBorderBrush" Color="#2a2a2a"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="{DynamicResource WorkbenchActionColor}"/>
+        <SolidColorBrush x:Key="PrimaryTextBrush" Color="#d6d6d6"/>
+        <SolidColorBrush x:Key="SecondaryTextBrush" Color="#8f8f8f"/>
+        <SolidColorBrush x:Key="MutedTextBrush" Color="#b8b8b8"/>
+        <SolidColorBrush x:Key="IconTextBrush" Color="#d0d0d0"/>
+        <SolidColorBrush x:Key="InfoTextBrush" Color="#9cdcfe"/>
+
+        <conv:StringToBrushConverter x:Key="StrToBrush"/>
+    </Window.Resources>
+
+
+    <DockPanel>
+
+        <views:CustomTitleBar DockPanel.Dock="Top">
+            <views:CustomTitleBar.LeftContent>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="Ren’Py IDE" Margin="10,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    <Menu Background="Transparent">
+                        <MenuItem Header="_File">
+                            <MenuItem Header="Open Project" Click="OpenProject_OnClick"/>
+                            <MenuItem Header="Find File…" Click="FindFile_OnClick" HotKey="Ctrl+P" InputGesture="Ctrl+P"/>
+                            <MenuItem Header="Save Project" Command="{Binding SaveCmd}"/>
+                            <MenuItem Header="Go to Line…" Click="GoToLine_OnClick" HotKey="Ctrl+G" InputGesture="Ctrl+G"/>
+                        </MenuItem>
+                        <MenuItem Header="_View">
+                            <MenuItem Header="Toggle Project Explorer" Click="ToggleExplorer_OnClick"/>
+                            <MenuItem Header="Story Graph" Command="{Binding OpenGraphCmd}"/>
+                            <MenuItem Header="Story Text" Click="ShowStoryPane_OnClick"/>
+                            <MenuItem Header="Reset Workspace Layout" Click="ResetWorkspace_OnClick"/>
+                            <MenuItem Header="Database Log" Command="{Binding OpenDatabaseLogCmd}"/>
+                        </MenuItem>
+                        <MenuItem Header="_Project">
+                            <MenuItem Header="Run Project" Command="{Binding RunProjectCmd}"/>
+                            <Separator/>
+                            <MenuItem Header="Project Settings" Command="{Binding ShowProjectSetCmd}"/>
+                            <MenuItem Header="GUI Settings" Command="{Binding ShowAppSettingsCmd}"/>
+                            <MenuItem Header="IDE Settings" Command="{Binding ShowIdeSettingsCmd}"/>
+                        </MenuItem>
+                    </Menu>
+                </StackPanel>
+            </views:CustomTitleBar.LeftContent>
+            <views:CustomTitleBar.RightContent>
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <Button Classes="icon" Command="{Binding SaveCmd}" ToolTip.Tip="Save project">
+                        <PathIcon Width="14" Height="14" Data="{DynamicResource WorkbenchSaveIcon}"/>
+                    </Button>
+                    <Button Classes="icon" Command="{Binding RunProjectCmd}" ToolTip.Tip="{Binding RunButtonText}" Foreground="{DynamicResource WorkbenchSuccess}">
+                        <PathIcon Width="14" Height="14" Data="{DynamicResource WorkbenchRunIcon}"/>
+                    </Button>
+                </StackPanel>
+            </views:CustomTitleBar.RightContent>
+        </views:CustomTitleBar>
+
+        <Border DockPanel.Dock="Bottom" Classes="statusbar">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Classes="panelTitle" MaxWidth="170" Text="{Binding ProjectName}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Classes="panelTitle" Text="Unsaved changes" IsVisible="{Binding SelectedTab.IsModified, FallbackValue=False}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                    <TextBlock Classes="panelTitle" Text="{Binding SelectedTab.CaretStatus, TargetNullValue=''}"/>
+                    <TextBlock Classes="panelTitle" Text="{Binding StartPointText}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid x:Name="WorkspaceGrid" ColumnDefinitions="44,0,Auto,*,Auto,0"
+              RowDefinitions="0,Auto,*,Auto,0">
+            <Border Grid.Row="0" Grid.RowSpan="5"
+                    Grid.Column="0"
+                    Background="{StaticResource ActivityBarBackgroundBrush}"
+                    BorderBrush="{StaticResource SubtleBorderBrush}"
+                    BorderThickness="0,0,1,0">
+
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,7,0,0" Spacing="3">
+                    <Button Classes="icon" Width="34" Click="ToggleExplorer_OnClick" ToolTip.Tip="Toggle Project Explorer">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource WorkbenchExplorerIcon}"/>
+                    </Button>
+                    <Button Classes="icon" Width="34" Command="{Binding OpenGraphCmd}" ToolTip.Tip="Open Story Graph">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource WorkbenchGraphIcon}"/>
+                    </Button>
+                    <Button Classes="icon" Width="34" Click="ShowCode_OnClick" ToolTip.Tip="Show scripts">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource WorkbenchCodeIcon}"/>
+                    </Button>
+                    <Button Classes="icon" Width="34" Click="ShowStoryPane_OnClick" ToolTip.Tip="Open Story Text">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource WorkbenchStoryIcon}"/>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <TabControl x:Name="TopDock" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="5" IsVisible="False"/>
+            <GridSplitter x:Name="TopDockSplitter" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="5"
+                          Height="6" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="{DynamicResource WorkbenchBorder}" IsVisible="False"/>
+            <TabControl x:Name="LeftDock" Grid.Row="2" Grid.Column="1" IsVisible="False"/>
+            <GridSplitter x:Name="LeftDockSplitter" Grid.Row="2" Grid.Column="2" Width="6"
+                          ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="{DynamicResource WorkbenchBorder}" IsVisible="False"/>
+            <GridSplitter x:Name="RightDockSplitter" Grid.Row="2" Grid.Column="4" Width="6"
+                          ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="{DynamicResource WorkbenchBorder}" IsVisible="False"/>
+            <TabControl x:Name="RightDock" Grid.Row="2" Grid.Column="5" IsVisible="False"/>
+            <GridSplitter x:Name="BottomDockSplitter" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="5"
+                          Height="6" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" Background="{DynamicResource WorkbenchBorder}" IsVisible="False"/>
+            <TabControl x:Name="BottomDock" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="5" IsVisible="False"/>
+
+            <Grid x:Name="DockStaging" IsVisible="False">
+            <Grid x:Name="ExplorerDock" Background="{DynamicResource WorkbenchPanel}">
+                <Grid.Styles>
+                    <Style Selector="ListBox.explorer">
+                        <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+                    </Style>
+                    <Style Selector="ListBox.explorer ListBoxItem">
+                        <Setter Property="Padding" Value="7,3"/><Setter Property="MinHeight" Value="28"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                    </Style>
+                    <Style Selector="ListBox.assetRows ListBoxItem">
+                        <Setter Property="Padding" Value="4,0"/>
+                    </Style>
+                    <Style Selector="Button.explorerIcon">
+                        <Setter Property="Padding" Value="5"/><Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                    </Style>
+                    <Style Selector="Border.assetCard"><Setter Property="Background" Value="{DynamicResource WorkbenchControl}"/></Style>
+                    <Style Selector="Border.assetCard:pointerover, Border.assetCard.selected"><Setter Property="Background" Value="{DynamicResource WorkbenchSelection}"/></Style>
+                    <Style Selector="TextBlock.start"><Setter Property="Foreground" Value="{DynamicResource WorkbenchSuccess}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+                    <Style Selector="Expander /template/ ToggleButton">
+                        <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
+                    </Style>
+
+                    <Style Selector="Expander /template/ ToggleButton:focus-within">
+                        <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
+                    </Style>
+
+                    <Style Selector="Expander /template/ Border#ToggleButtonBackground">
+                        <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
+                    </Style>
+
+                    <Style Selector="Expander /template/ ToggleButton:pointerover /template/ Border#ToggleButtonBackground">
+                        <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
+                    </Style>
+
+                    <Style Selector="Expander /template/ ToggleButton:pointerover">
+                        <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
+                    </Style>
+
+                    <Style Selector="Expander /template/ ToggleButton:pressed">
+                        <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
+                    </Style>
+                </Grid.Styles>
+                <TextBlock Margin="12" Text="Open a project to browse its files and resources." TextWrapping="Wrap" IsVisible="{Binding !Explorer.HasProject}" Foreground="{DynamicResource WorkbenchMuted}" IsHitTestVisible="False" ZIndex="1" VerticalAlignment="Bottom"/>
+                <TabControl x:Name="ExplorerTabs" Padding="0" Background="Transparent">
+                    <TabItem>
+                        <TabItem.Header><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Width="14" Height="14" Data="{StaticResource ExplorerSourceIcon}"/><TextBlock Text="Source"/></StackPanel></TabItem.Header>
+                    <Grid RowDefinitions="Auto,*">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" Margin="6,5">
+                            <TextBox Watermark="Find symbols" Text="{Binding Explorer.SymbolQuery}" TextChanged="ExplorerSymbolQuery_OnChanged"/>
+                            <ToggleButton Grid.Column="1" IsChecked="{Binding Explorer.GroupLabels}" ToolTip.Tip="Group labels by file"><PathIcon Width="14" Height="14" Data="{StaticResource ExplorerFilesIcon}"/></ToggleButton>
+                            <Button Grid.Column="2" Click="CreateCharacter_OnClick" ToolTip.Tip="Add character"><PathIcon Width="14" Height="14" Data="{StaticResource ExplorerAddIcon}"/></Button>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" Padding="4,0">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="No matching symbols" IsVisible="{Binding Explorer.NoSymbols}" Margin="8" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                <Expander x:Name="ExplorerCharacters" Classes="explorer" IsExpanded="True">
+                                    <Expander.Header><TextBlock Text="{Binding Explorer.Characters.Count, StringFormat='Characters  {0}'}"/></Expander.Header>
+                                    <ListBox Classes="explorer" ItemsSource="{Binding Explorer.Characters}" SelectedItem="{Binding SelectedCharacter, Mode=TwoWay}"
+                                             SelectionChanged="CharacterList_OnSelectionChanged" DoubleTapped="CharacterList_OnDoubleTapped">
+                                        <ListBox.ItemTemplate><DataTemplate x:DataType="core:Character">
+                                            <Grid ColumnDefinitions="14,Auto,*,Auto" ColumnSpacing="7">
+                                                <Grid.ContextMenu><ContextMenu>
+                                                    <MenuItem Header="Go to declaration" Click="ExplorerOpen_OnClick"/>
+                                                    <MenuItem Header="Edit character" Click="EditCharacter_OnClick"/>
+                                                    <MenuItem Header="Copy identifier" Click="ExplorerCopy_OnClick"/>
+                                                </ContextMenu></Grid.ContextMenu>
+                                                <Ellipse Width="8" Height="8" Fill="{Binding Color, Converter={StaticResource StrToBrush}}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding InGameName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                                <Button Grid.Column="3" Classes="explorerIcon" Content="…" Click="EditCharacter_OnClick" ToolTip.Tip="Edit character"/>
+                                                <ToolTip.Tip><StackPanel Spacing="2">
+                                                    <TextBlock Text="{Binding InGameName}"/><TextBlock Text="{Binding Name}"/>
+                                                    <TextBlock Text="{Binding FilePath}"/><TextBlock Text="{Binding Line, StringFormat='Line {0}'}"/>
+                                                    <TextBlock Text="{Binding Color}"/>
+                                                </StackPanel></ToolTip.Tip>
+                                            </Grid>
+                                        </DataTemplate></ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Expander>
+                                <Expander x:Name="ExplorerLabels" Classes="explorer" IsExpanded="True">
+                                    <Expander.Header><DockPanel>
+                                        <Button DockPanel.Dock="Right" Classes="explorerIcon" Click="ExplorerAddLabel_OnClick" ToolTip.Tip="Add label"><PathIcon Width="12" Height="12" Data="{StaticResource ExplorerAddIcon}"/></Button>
+                                        <TextBlock Text="{Binding Explorer.LabelCount, StringFormat='Labels  {0}'}" VerticalAlignment="Center"/>
+                                    </DockPanel></Expander.Header>
+                                    <ItemsControl ItemsSource="{Binding Explorer.LabelGroups}">
+                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:LabelGroup">
+                                            <StackPanel>
+                                                <TextBlock IsVisible="{Binding HasPath}" Text="{Binding Path}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" Margin="14,5,4,3" Foreground="{DynamicResource WorkbenchMuted}" FontSize="12"/>
+                                                <ListBox Classes="explorer" ItemsSource="{Binding Items}" DoubleTapped="LabelList_OnDoubleTapped">
+                                                    <ListBox.ItemTemplate><DataTemplate x:DataType="models:LabelOutlineItem">
+                                                        <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="5" ToolTip.Tip="{Binding FilePath}">
+                                                            <Grid.ContextMenu><ContextMenu>
+                                                                <MenuItem Header="Go to label" Click="ExplorerOpen_OnClick"/>
+                                                                <MenuItem Header="Find incoming and outgoing links" Click="ExplorerFindLinks_OnClick"/>
+                                                                <MenuItem Header="Focus on graph" Click="ExplorerFocusLabel_OnClick"/>
+                                                                <MenuItem Header="Copy name" Click="ExplorerCopy_OnClick"/>
+                                                                <Separator/>
+                                                                <MenuItem Header="Rename label" Click="ExplorerRenameLabel_OnClick" IsEnabled="{Binding !IsStart}"/>
+                                                                <MenuItem Header="Delete label" Click="ExplorerDeleteLabel_OnClick" IsEnabled="{Binding !IsStart}"/>
+                                                            </ContextMenu></Grid.ContextMenu>
+                                                            <PathIcon Width="12" Height="12" Data="{StaticResource ExplorerLabelIcon}" Foreground="{DynamicResource WorkbenchWarning}"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Name}" Classes.start="{Binding IsStart}" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Grid.Column="2" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" Text="{Binding StatementCount, StringFormat='{}{0} stmts'}"/>
+                                                        </Grid>
+                                                    </DataTemplate></ListBox.ItemTemplate>
+                                                </ListBox>
+                                            </StackPanel>
+                                        </DataTemplate></ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Expander>
+                                <Expander x:Name="ExplorerLinks" Classes="explorer">
+                                    <Expander.Header><TextBlock Text="{Binding Explorer.Links.Count, StringFormat='Links and choices  {0}'}"/></Expander.Header>
+                                    <ListBox Classes="explorer" ItemsSource="{Binding Explorer.Links}" DoubleTapped="TransitionItems_OnDoubleTapped">
+                                        <ListBox.ItemTemplate><DataTemplate x:DataType="models:TransitionPanelItem">
+                                            <StackPanel Spacing="2" ToolTip.Tip="{Binding FileName}">
+                                                <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="4">
+                                                    <PathIcon Width="12" Height="12" Data="{Binding Icon, Converter={StaticResource ExplorerGeometry}}"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Description}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Grid.Column="2" Text="!" Foreground="{DynamicResource WorkbenchWarning}" IsVisible="{Binding HasMissingTargets}" ToolTip.Tip="{Binding MissingTargets}"/>
+                                                </Grid>
+                                                <TextBlock FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.Text><MultiBinding StringFormat="{}{0} · {1} · line {2}"><Binding Path="Kind"/><Binding Path="Source"/><Binding Path="Line"/></MultiBinding></TextBlock.Text>
+                                                </TextBlock>
+                                                <ItemsControl ItemsSource="{Binding Choices}">
+                                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="models:StructureLinkItem">
+                                                        <Border Padding="8,3" Background="Transparent" DoubleTapped="TransitionChoice_OnDoubleTapped">
+                                                            <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Target}" FontSize="12"/>
+                                                        </Border>
+                                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </DataTemplate></ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Expander>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                    </TabItem>
+                    <TabItem>
+                        <TabItem.Header><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Width="14" Height="14" Data="{StaticResource ExplorerFilesIcon}"/><TextBlock Text="Files"/></StackPanel></TabItem.Header>
+                    <Grid RowDefinitions="Auto,*">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" Margin="6,5" ColumnSpacing="3">
+                            <TextBox x:Name="ExplorerFileSearch" Watermark="Find files" Text="{Binding Explorer.FileQuery}" TextChanged="ExplorerFileQuery_OnChanged"/>
+                            <Button Grid.Column="1" Classes="explorerIcon" Click="CreateFile_OnClick" ToolTip.Tip="New file"><PathIcon Width="14" Height="14" Data="{StaticResource ExplorerAddIcon}"/></Button>
+                            <Button Grid.Column="2" Classes="explorerIcon" Click="CreateFolder_OnClick" ToolTip.Tip="New folder"><PathIcon Width="14" Height="14" Data="{StaticResource ExplorerFilesIcon}"/></Button>
+                            <Button Grid.Column="3" Classes="explorerIcon" Command="{Binding RefreshStructureCmd}" ToolTip.Tip="Refresh project"><PathIcon Width="14" Height="14" Data="M13 1 V6 H8 L10 4 A5 5 0 1 0 12 10 H14 A7 7 0 1 1 11 2 Z"/></Button>
+                            <Button Grid.Column="4" Classes="explorerIcon" Click="ExplorerCollapse_OnClick" ToolTip.Tip="Collapse folders"><PathIcon Width="14" Height="14" Data="M2 3 H14 V5 H2 Z M4 7 H12 V9 H4 Z M6 11 H10 V13 H6 Z"/></Button>
+                        </Grid>
+                            <TreeView ItemsSource="{Binding Explorer.Files}"
+                                      Grid.Row="1" x:Name="ExplorerTree" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                      SelectedItem="{Binding SelectedFileNode, Mode=TwoWay}"
+                                      KeyDown="FileTree_OnKeyDown">
+
+                                <TreeView.Styles>
+                                    <Style Selector="TreeViewItem /template/ ToggleButton#PART_ExpandCollapseChevron">
+                                        <Setter Property="Width" Value="10"/>
+                                        <Setter Property="Height" Value="10"/>
+                                        <Setter Property="Margin" Value="0,0,2,0"/>
+                                    </Style>
+                                </TreeView.Styles>
+
+                                <TreeView.ItemContainerTheme>
+                                    <ControlTheme TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}" x:DataType="projectModels:FileNode">
+                                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                        <Setter Property="MinHeight" Value="28"/>
+                                    </ControlTheme>
+                                </TreeView.ItemContainerTheme>
+                                <TreeView.ItemTemplate>
+                                    <TreeDataTemplate ItemsSource="{Binding VisibleChildren}">
+                                        <Border Background="Transparent"
+                                                HorizontalAlignment="Stretch"
+                                                Padding="4,3" ToolTip.Tip="{Binding FullPath}"
+                                                PointerPressed="FileNode_OnPointerPressed"
+                                                PointerMoved="FileNode_OnPointerMoved"
+                                                DragDrop.AllowDrop="True"
+                                                DragDrop.DragOver="FileNode_OnDragOver"
+                                                DragDrop.Drop="FileNode_OnDrop">
+
+                                            <Border.ContextMenu>
+                                                <ContextMenu Opened="FileNodeContextMenu_OnOpened">
+                                                    <MenuItem Header="New File" Click="CreateFile_OnClick"/>
+                                                    <MenuItem Header="New Folder" Click="CreateFolder_OnClick"/>
+                                                    <MenuItem Header="Open" Click="ExplorerOpen_OnClick"/>
+                                                    <MenuItem Header="Copy" Click="ExplorerStageCopy_OnClick"/>
+                                                    <MenuItem Header="Cut" Click="ExplorerStageCut_OnClick"/>
+                                                    <MenuItem Header="Paste" Click="ExplorerPaste_OnClick"/>
+                                                    <MenuItem Header="Duplicate file" Click="ExplorerDuplicate_OnClick"/>
+                                                    <MenuItem Header="Copy relative path" Click="ExplorerCopy_OnClick"/>
+                                                    <MenuItem Header="Copy absolute path" Click="ExplorerCopyAbsolute_OnClick"/>
+                                                    <MenuItem Header="Show in file manager" Click="ExplorerReveal_OnClick"/>
+                                                    <Separator/>
+                                                    <MenuItem Header="Rename" Click="RenameFile_OnClick"/>
+                                                    <MenuItem Header="Delete" Click="DeleteFile_OnClick"/>
+                                                </ContextMenu>
+                                            </Border.ContextMenu>
+
+                                            <Grid ColumnDefinitions="19,*" ColumnSpacing="4">
+                                                <PathIcon Width="14" Height="14" Data="{Binding Icon, Converter={StaticResource ExplorerGeometry}}"
+                                                          Foreground="{DynamicResource WorkbenchAccent}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                            </Grid>
+                                        </Border>
+                                    </TreeDataTemplate>
+                                </TreeView.ItemTemplate>
+                            </TreeView>
+                        <TextBlock Grid.Row="1" Text="No matching files" IsVisible="{Binding Explorer.NoFiles}" Margin="8" Foreground="{DynamicResource WorkbenchMuted}"/>
+                    </Grid>
+                    </TabItem>
+                    <TabItem>
+                        <TabItem.Header><StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Width="14" Height="14" Data="{StaticResource ExplorerAssetIcon}"/><TextBlock Text="Resources"/></StackPanel></TabItem.Header>
+                    <Grid RowDefinitions="Auto,Auto,*,Auto" x:Name="ExplorerAssets" SizeChanged="ExplorerAssets_OnSizeChanged">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" Margin="6,5">
+                            <TextBox Watermark="Search resources" Text="{Binding Explorer.AssetQuery}"/>
+                            <ToggleButton Grid.Column="1" IsChecked="{Binding Explorer.Grid}" IsVisible="{Binding !Explorer.IsAudioCategory}" ToolTip.Tip="Thumbnail grid / List">
+                                <PathIcon Width="14" Height="14" Data="M1 1 H7 V7 H1 Z M9 1 H15 V7 H9 Z M1 9 H7 V15 H1 Z M9 9 H15 V15 H9 Z"/>
+                            </ToggleButton>
+                            <Button Grid.Column="2" Classes="explorerIcon" Click="ExplorerImport_OnClick" ToolTip.Tip="Import resources"><PathIcon Width="14" Height="14" Data="{StaticResource ExplorerAddIcon}"/></Button>
+                        </Grid>
+                        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="5" Margin="6,0,6,5">
+                            <ComboBox SelectedIndex="{Binding Explorer.Category}" HorizontalAlignment="Stretch" ToolTip.Tip="Resource type">
+                                <ComboBoxItem Content="Images"/><ComboBoxItem Content="Audio"/><ComboBoxItem Content="Video"/><ComboBoxItem Content="Fonts"/><ComboBoxItem Content="Other"/>
+                            </ComboBox>
+                            <ComboBox Grid.Column="1" SelectedIndex="{Binding Explorer.Sort}" HorizontalAlignment="Stretch" ToolTip.Tip="Sort resources">
+                                <ComboBoxItem Content="Name"/><ComboBoxItem Content="Type"/><ComboBoxItem Content="Size"/><ComboBoxItem Content="Modified"/>
+                            </ComboBox>
+                        </Grid>
+                        <ListBox Grid.Row="2" Classes="explorer" IsVisible="{Binding !Explorer.UseAssetGrid}" ItemsSource="{Binding Explorer.Assets}" SelectedItem="{Binding Explorer.SelectedAsset, Mode=TwoWay}">
+                            <ListBox.ItemTemplate><DataTemplate x:DataType="models:ResourceFileItem">
+                                <Border DoubleTapped="ExplorerPreview_OnDoubleTapped" ToolTip.Tip="{Binding RelativePath}" Background="Transparent">
+                                    <Border.ContextMenu><ContextMenu><MenuItem Header="Open preview" Click="ExplorerOpen_OnClick"/>
+                                    <MenuItem Header="Copy relative path" Click="ExplorerCopy_OnClick"/>
+                                    <MenuItem Header="Show in Files" Click="ExplorerShowInFiles_OnClick"/>
+                                    <MenuItem Header="Show in file manager" Click="ExplorerReveal_OnClick"/></ContextMenu></Border.ContextMenu>
+                                    <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="7">
+                                        <Grid>
+                                            <PathIcon Width="14" Height="14" Data="{StaticResource ExplorerAssetIcon}" Foreground="{DynamicResource WorkbenchAccent}" IsVisible="{Binding !IsAudio}"/>
+                                            <PathIcon Width="14" Height="14" Data="{StaticResource ExplorerAudioIcon}" Foreground="{DynamicResource WorkbenchAccent}" IsVisible="{Binding IsAudio}"/>
+                                        </Grid>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding RelativePath}" TextTrimming="CharacterEllipsis" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Classes="explorerIcon" IsVisible="{Binding IsMedia}"
+                                                Click="ExplorerPlayMedia_OnClick" ToolTip.Tip="Play preview" VerticalAlignment="Center">
+                                            <PathIcon Width="12" Height="12" Data="{StaticResource ExplorerPlayIcon}"/>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate></ListBox.ItemTemplate>
+                        </ListBox>
+                        <ListBox Grid.Row="2" Classes="explorer assetRows" IsVisible="{Binding Explorer.UseAssetGrid}" ItemsSource="{Binding Explorer.AssetRows}">
+                            <ListBox.ItemTemplate><DataTemplate>
+                                <ItemsControl ItemsSource="{Binding}" x:CompileBindings="False">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="models:ResourceFileItem" x:CompileBindings="True">
+                                        <Border Classes="assetCard" Classes.selected="{Binding IsSelected}" PointerPressed="ExplorerAsset_OnPointerPressed" Margin="2" Padding="5" CornerRadius="5"
+                                                ToolTip.Tip="{Binding RelativePath}" DoubleTapped="ExplorerPreview_OnDoubleTapped">
+                                            <Border.ContextMenu><ContextMenu><MenuItem Header="Open preview" Click="ExplorerOpen_OnClick"/>
+                                    <MenuItem Header="Copy relative path" Click="ExplorerCopy_OnClick"/>
+                                    <MenuItem Header="Show in Files" Click="ExplorerShowInFiles_OnClick"/>
+                                    <MenuItem Header="Show in file manager" Click="ExplorerReveal_OnClick"/></ContextMenu></Border.ContextMenu>
+                                            <StackPanel Spacing="4">
+                                                <Border Height="{ReflectionBinding $parent[Window].DataContext.Explorer.ThumbnailSize}" ClipToBounds="True" Background="{StaticResource ExplorerChecker}">
+                                                    <Grid>
+                                                        <PathIcon Width="24" Height="24" Data="{StaticResource ExplorerAssetIcon}" Foreground="{DynamicResource WorkbenchMuted}" IsVisible="{Binding !IsVideo}"/>
+                                                        <PathIcon Width="24" Height="24" Data="{StaticResource ExplorerVideoIcon}" Foreground="{DynamicResource WorkbenchMuted}" IsVisible="{Binding IsVideo}"/>
+                                                        <editCtrl:AssetThumbnail Resource="{Binding}" Stretch="Uniform"/>
+                                                        <Button IsVisible="{Binding IsVideo}" Click="ExplorerPlayMedia_OnClick" ToolTip.Tip="Play video"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="4">
+                                                            <PathIcon Width="12" Height="12" Data="{StaticResource ExplorerPlayIcon}"/>
+                                                        </Button>
+                                                    </Grid>
+                                                </Border>
+                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                                                <TextBlock Text="{Binding Details}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource WorkbenchMuted}" FontSize="11"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DataTemplate></ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel Grid.Row="3">
+                        <editCtrl:MediaPreviewControl x:Name="ExplorerAudioPlayer" IsVisible="{Binding Explorer.IsAudioCategory}"
+                                                      Margin="6,0,6,4"/>
+                        <Grid ColumnDefinitions="*,Auto" Margin="8,5" ColumnSpacing="6">
+                            <TextBlock Text="{Binding Explorer.AssetSummary}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Explorer.AssetSummary}" VerticalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}" FontSize="12"/>
+                            <Slider Grid.Column="1" IsVisible="{Binding Explorer.UseAssetGrid}" Width="76" Minimum="90" Maximum="220" Value="{Binding Explorer.ThumbnailSize}" ValueChanged="ExplorerThumbnail_OnValueChanged" ToolTip.Tip="Thumbnail size"/>
+                        </Grid>
+                        </StackPanel>
+                    </Grid>
+                    </TabItem>
+                </TabControl>
+            </Grid>
+
+            <storyViews:StoryTextEditorView x:Name="StoryTextEditorHost" DataContext="{Binding StoryTextEditorVm}"/>
+            </Grid>
+
+            <TabControl x:Name="CenterDock" Grid.Row="2" Grid.Column="3" Padding="0">
+                <TabItem x:Name="ScriptsWorkspace" Header="Scripts">
+                    <Grid>
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="9"
+                                    IsVisible="{Binding ShowEmptyWorkspace}">
+                            <TextBlock Classes="sectionTitle" Text="No document open" HorizontalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
+                                <Button Content="Find File" Click="FindFile_OnClick"/>
+                                <Button Content="Open Project" Click="OpenProject_OnClick"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <TabControl
+                                    ItemsSource="{Binding Tabs}"
+                                    SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
+                                    IsVisible="{Binding ShowDocumentWorkspace}"
+                                    Background="{DynamicResource WorkbenchBackground}"
+                                    Padding="0">
+
+                            <TabControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:TabItemModel">
+                                    <Grid ColumnDefinitions="14,*,Auto,Auto" ColumnSpacing="6" ToolTip.Tip="{Binding FilePath}">
+                                        <PathIcon Width="13" Height="13" Foreground="{DynamicResource WorkbenchAccent}"
+                                                  Data="{Binding Extension, Converter={StaticResource ExplorerGeometry}}"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Header}" VerticalAlignment="Center"
+                                                   MaxWidth="180" TextTrimming="CharacterEllipsis"/>
+                                        <Ellipse Grid.Column="2" Width="6" Height="6" Fill="{DynamicResource WorkbenchWarning}" IsVisible="{Binding IsModified}"/>
+                                        <Button Grid.Column="3" Classes="icon" Click="CloseDocument_OnClick" ToolTip.Tip="Close document">
+                                            <PathIcon Width="10" Height="10" Data="{DynamicResource WorkbenchCloseIcon}"/>
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </TabControl.ItemTemplate>
+
+                            <TabControl.ContentTemplate>
+                                <DataTemplate x:DataType="models:TabItemModel">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Top" Classes="toolbar">
+                                            <TextBlock Text="{Binding DisplayPath}" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource WorkbenchMuted}" FontSize="11" ToolTip.Tip="{Binding FilePath}"/>
+                                        </Border>
+                                        <local:AvaloniaEdit FilePath="{Binding FilePath}"
+                                                        ScriptText="{Binding ScriptText, Mode=TwoWay}"
+                                                        TargetLine="{Binding TargetLine}"
+                                                        Background="{DynamicResource WorkbenchBackground}"
+                                                        NavigationRequestId="{Binding NavigationRequestId}"
+                                                        ReloadRequestId="{Binding ReloadRequestId}"
+                                                        FileSavedCommand="{Binding FileSavedCommand}"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </TabControl.ContentTemplate>
+                        </TabControl>
+
+                    </Grid>
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </DockPanel>
+</Window>

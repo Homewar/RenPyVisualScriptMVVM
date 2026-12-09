@@ -1,0 +1,164 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:settings="using:RenPyVisualScriptMVVM.Modules.Settings.Services"
+        xmlns:vm="using:RenPyVisualScriptMVVM.Modules.Projects.ViewModels"
+        xmlns:views="clr-namespace:RenPyVisualScriptMVVM.Modules.Shell.Views"
+        mc:Ignorable="d"
+        d:DesignWidth="520"
+        d:DesignHeight="360"
+        x:Class="RenPyVisualScriptMVVM.Modules.Projects.Views.ProjectSelector"
+        x:DataType="vm:ProjectSelectorViewModel"
+        Title="Выбор проекта"
+        RequestedThemeVariant="Dark"
+        WindowStartupLocation="CenterScreen"
+        Width="520"
+        Height="360"
+        MinWidth="460"
+        MinHeight="320"
+        CanResize="False"
+        >
+
+    <Window.Styles>
+
+        <!-- Общий стиль кнопок -->
+
+        <!-- Основная кнопка -->
+
+        <!-- Опасная кнопка -->
+
+        <!-- Список -->
+        <Style Selector="ListBoxItem">
+            <Setter Property="Margin" Value="0,3"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <Style Selector="ListBoxItem:pointerover">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchControl}"/>
+        </Style>
+
+        <Style Selector="ListBoxItem:selected">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}"/>
+        </Style>
+
+    </Window.Styles>
+
+    <DockPanel>
+
+        <views:CustomTitleBar DockPanel.Dock="Top"/>
+
+        <Border Padding="18"
+                Background="{DynamicResource WorkbenchPanel}">
+
+            <Grid RowDefinitions="Auto,* ,Auto"
+                  RowSpacing="14">
+
+                <!-- Заголовок -->
+                <StackPanel Grid.Row="0"
+                            Spacing="4">
+                    <TextBlock Text="Project Selector"
+                               FontSize="22"
+                               FontWeight="Bold"
+                               Foreground="White"/>
+
+                    <TextBlock Text="Select a project to open"
+                               FontSize="13"
+                               Foreground="{DynamicResource WorkbenchMuted}"/>
+                    <TextBox Watermark="Find projects" Text="{Binding Query}" Margin="0,5,0,0"/>
+                </StackPanel>
+
+                <!-- Список проектов -->
+                <Border Grid.Row="1"
+                        Background="{DynamicResource WorkbenchInput}"
+                        BorderBrush="{DynamicResource WorkbenchControl}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="6">
+
+                    <Grid>
+                    <ListBox ItemsSource="{Binding MatchingProjects}"
+                             SelectedItem="{Binding SelectedProject, Mode=TwoWay}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto">
+
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="settings:ProjectInfo">
+                                <Grid ColumnDefinitions="Auto,*"
+                                      ColumnSpacing="10">
+
+                                    <Border Width="28"
+                                            Height="28"
+                                            CornerRadius="7"
+                                            Background="{DynamicResource WorkbenchSelection}"
+                                            VerticalAlignment="Center">
+
+                                        <Path Data="M12,2 L2,7 L12,12 L22,7 Z"
+                                              Width="15"
+                                              Height="15"
+                                              Fill="{DynamicResource WorkbenchAccent}"
+                                              Stretch="Uniform"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                                    </Border>
+
+                                    <StackPanel Grid.Column="1"
+                                                VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}"
+                                                   Foreground="White"
+                                                   FontSize="14"
+                                                   FontWeight="SemiBold"/>
+
+                                        <TextBlock Text="{Binding FolderPath}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FolderPath}"
+                                                   Foreground="{DynamicResource WorkbenchMuted}"
+                                                   FontSize="12"/>
+                                    </StackPanel>
+
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+
+                    </ListBox>
+                    <TextBlock Text="No matching projects" IsVisible="{Binding NoMatchingProjects}"
+                               VerticalAlignment="Center" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource WorkbenchMuted}"/>
+                    </Grid>
+                </Border>
+
+                <!-- Кнопки -->
+                <Grid Grid.Row="2"
+                      ColumnDefinitions="Auto,*,Auto"
+                      ColumnSpacing="8">
+
+                    <Button Grid.Column="0"
+                            Content="Delete"
+                            IsEnabled="{Binding SelectedProject, Converter={x:Static ObjectConverters.IsNotNull}}" Click="DeleteProject_OnClick"
+                            Classes="danger"/>
+
+                    <StackPanel Grid.Column="2"
+                                Orientation="Horizontal"
+                                Spacing="8">
+
+                        <Button Content="Refresh"
+                                Command="{Binding RefreshCmd}"/>
+
+                        <Button Content="Cancel"
+                                IsCancel="True" Command="{Binding CancelCmd}"/>
+
+                        <Button Content="Open"
+                                IsDefault="True" Command="{Binding OkCmd}"
+                                Classes="primary"
+                                MinWidth="110"/>
+                    </StackPanel>
+
+                </Grid>
+
+            </Grid>
+        </Border>
+
+    </DockPanel>
+</Window>
