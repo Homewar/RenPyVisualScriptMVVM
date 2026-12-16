@@ -10,8 +10,18 @@ namespace RenPyVisualScriptMVVM.Modules.Editors.Services;
 
 public sealed class ScriptDocument
 {
+    internal const string DetachedTransferMarker = "# graph-editor: detached ";
+    internal const string GraphPythonMarker = "# graph-editor: python ";
+    internal const string GraphCopiedLabelMarker = "# graph-editor: copied label";
+    internal const string GraphCopiedPythonMarker = "# graph-editor: inspect copied python";
+    internal const string GraphCopiedDirectPythonMarker = "# graph-editor: copied direct python";
     private static readonly UTF8Encoding Utf8 = new(false, true);
-    private static readonly Regex Label = new(@"^label\s+(?<name>\.?[\p{L}_][\p{L}\p{Nd}_]*(?:\.[\p{L}_][\p{L}\p{Nd}_]*)?)\s*(?:\(|:)", RegexOptions.CultureInvariant);
+    private const string Identifier = @"[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]*";
+    private const string LabelName = $@"(?<name>\.{Identifier}|{Identifier}(?:\.{Identifier})?)";
+    private static readonly Regex Label = new($@"^label\s+{LabelName}(?:\s*\(.*\))?(?:\s*hide)?\s*:$", RegexOptions.CultureInvariant);
+    private static readonly Regex LabelStart = new($@"^label\s+{LabelName}(?=\s|\(|:|$)", RegexOptions.CultureInvariant);
+    private static readonly Regex PythonBlock = new(
+        @"^(?:init(?:\s+[+-]?\d+)?\s+)?python(?:\s+early)?(?:\s+hide)?(?:\s+in\s+[\w.]+)?\s*:$");
     private static readonly Regex Terminal = new(@"^(?:jump|return)\b");
     private static readonly HashSet<string> Excluded = new(StringComparer.OrdinalIgnoreCase)
         { "tl", "cache", "saves" };
@@ -134,6 +144,21 @@ public sealed class ScriptDocument
         return match.Success ? match.Groups["name"].Value : null;
     }
 
+    internal static bool IsLabelDeclaration(string code) =>
+        code.StartsWith("label", StringComparison.Ordinal) && (code.Length == 5 || char.IsWhiteSpace(code[5]));
+
+    internal static bool IsPythonBlock(ScriptStatement statement) => PythonBlock.IsMatch(statement.Code);
+
+    internal Guid? GetGraphPythonId(ScriptStatement statement)
+    {
+        if (!IsPythonBlock(statement))
+            return null;
+        var source = Text.AsSpan(statement.Start, statement.End - statement.Start);
+        var marker = source.LastIndexOf(GraphPythonMarker.AsSpan(), StringComparison.Ordinal);
+        return marker >= 0 && Guid.TryParseExact(source[(marker + GraphPythonMarker.Length)..].Trim(), "N", out var id) &&
+            id != Guid.Empty ? id : null;
+    }
+
     public bool EndsWithTransfer(int first, int end)
     {
         if (end <= first + 1)
@@ -151,6 +176,7 @@ public sealed class ScriptDocument
         var quote = '\0';
         var triple = false;
         var continued = false;
+        var malformed = false;
         var start = 0;
         var line = 0;
         var startLine = 0;
@@ -162,6 +188,13 @@ public sealed class ScriptDocument
                 break;
             line++;
             var raw = physical.Value.TrimEnd('\r', '\n');
+            if (quote == '\0' && (delimiters.Count > 0 || continued) && LabelStart.IsMatch(raw))
+            {
+                malformed = true;
+                delimiters.Clear();
+                continued = false;
+                code.Clear();
+            }
             if (quote == '\0' && delimiters.Count == 0 && !continued)
             {
                 start = physical.Index;
@@ -169,6 +202,7 @@ public sealed class ScriptDocument
                 indent = raw.Length - raw.TrimStart(' ', '\t').Length;
             }
             continued = false;
+            var mismatched = false;
             for (var i = 0; i < raw.Length; i++)
             {
                 var c = raw[i];
@@ -187,7 +221,7 @@ public sealed class ScriptDocument
                 }
                 if (c == '#')
                     break;
-                if (c is '\'' or '"')
+                if (c is '\'' or '"' or '`')
                 {
                     code.Append("''");
                     quote = c;
@@ -202,7 +236,10 @@ public sealed class ScriptDocument
                 {
                     var expected = c switch { ')' => '(', ']' => '[', _ => '{' };
                     if (!delimiters.TryPop(out var opening) || opening != expected)
-                        return (statements, false);
+                    {
+                        mismatched = true;
+                        break;
+                    }
                 }
                 if (c == '\\' && i == raw.Length - 1)
                     continued = true;
@@ -210,6 +247,13 @@ public sealed class ScriptDocument
                     code.Append(c);
             }
 
+            if (mismatched)
+            {
+                malformed = true;
+                delimiters.Clear();
+                code.Clear();
+                continue;
+            }
             if (quote != '\0' || delimiters.Count != 0 || continued)
             {
                 code.Append(' ');
@@ -220,7 +264,7 @@ public sealed class ScriptDocument
                 statements.Add(new ScriptStatement(start, physical.Index + physical.Length, startLine, line, indent, value));
             code.Clear();
         }
-        return (statements, delimiters.Count == 0 && quote == '\0' && !continued);
+        return (statements, !malformed && delimiters.Count == 0 && quote == '\0' && !continued);
     }
 }
 

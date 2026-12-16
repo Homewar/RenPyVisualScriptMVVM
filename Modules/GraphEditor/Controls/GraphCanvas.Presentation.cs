@@ -28,17 +28,22 @@ public partial class GraphCanvas
     private bool _showTechnicalItems;
 
     private HashSet<Node>? _analysisNodes;
+    private bool _dimEdgesOutsideAnalysis;
 
-    public void HighlightAnalysis(IEnumerable<Node>? matches)
+    public void HighlightAnalysis(IEnumerable<Node>? matches, bool dimEdges = false)
     {
         var next = matches?.ToHashSet();
-        if (next is null && _analysisNodes is null || next is not null && _analysisNodes?.SetEquals(next) == true)
+        if (_dimEdgesOutsideAnalysis == dimEdges &&
+            (next is null && _analysisNodes is null || next is not null && _analysisNodes?.SetEquals(next) == true))
             return;
         _analysisNodes = next;
+        _dimEdgesOutsideAnalysis = dimEdges;
         RebuildChildren();
     }
 
     private bool IsAnalysisMatch(Node node) => _analysisNodes?.Contains(node) == true;
+    private bool IsEdgeOutsideAnalysis(Edge edge) => _dimEdgesOutsideAnalysis &&
+        (!IsAnalysisMatch(edge.Start) || !IsAnalysisMatch(edge.End));
 
     private HashSet<Edge> _walkTrail = new();
 
@@ -122,7 +127,7 @@ public partial class GraphCanvas
         (_isolatedDocument.HasValue || _isolatedNodes is not null || _activeGroupId.HasValue
             ? _isolatedDocument == region.DocumentId || _shownDocuments.Contains(region.DocumentId)
             : ShowTechnicalItems || region.PendingCreate || region.Missing || IsFolded(region) ||
-              _shownDocuments.Contains(region.DocumentId) || !_occupiedSections.Contains(region.SectionId));
+              _shownDocuments.Contains(region.DocumentId) || !region.IsTechnicalOnly && !_occupiedSections.Contains(region.SectionId));
 
     private static bool IsTechnicalLabel(Node node) =>
         node.IsLabel && (node.HiddenFromStoryGraph || IsTechnicalName(node.OriginalName ?? node.Title));

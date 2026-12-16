@@ -59,6 +59,10 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Models
         public double? ViewportCenterX { get; set; }
         public double? ViewportCenterY { get; set; }
         public bool? ShowGrid { get; set; }
+        public bool? SnapToGrid { get; set; }
+        public bool? SnapToItems { get; set; }
+        public bool? ShowSmartGuides { get; set; }
+        public bool? ShowAnnotations { get; set; }
         public bool? ShowMinimap { get; set; }
         public GraphZoomThresholds? ZoomThresholds { get; set; }
     }

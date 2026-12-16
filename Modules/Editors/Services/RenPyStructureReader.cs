@@ -51,7 +51,12 @@ public sealed class RenPyStructureReader
     private static readonly Regex ExpressionTransfer = new(
         @"^\s*(?<kind>jump|call)\s+expression(?=\s|$)", RegexOptions.Compiled);
     private static readonly Regex PythonTransfer = new(
-        @"^\s*(?:\$\s*)?renpy\.(?<kind>jump|call)\s*\(", RegexOptions.Compiled);
+        @"^[ \t]*(?:\$\s*)?renpy\s*\.\s*(?<kind>jump|call)\s*\(", RegexOptions.Compiled);
+    private const string PythonTrivia = @"(?:\s|#[^\r\n]*(?:\r\n|\r|\n|$))*";
+    private static readonly Regex PythonLiteralTarget = new(
+        $@"^{PythonTrivia}(?<quote>[""'])(?<target>{TransferLabel})\k<quote>{PythonTrivia}(?<delimiter>[),])",
+        RegexOptions.Compiled);
+    private static readonly Regex DeferredPythonBody = new(@"^(?:(?:async\s+)?def\s+|class\s+)", RegexOptions.Compiled);
     private static readonly Regex LiteralTarget = new(
         $@"^\s*[""'](?<target>{TransferLabel})[""']\s*(?<tail>.*)$", RegexOptions.Compiled);
     private static readonly Regex CallExpressionTail = new(@"^(?:pass\s*\(|from\s+)", RegexOptions.Compiled);
@@ -73,7 +78,7 @@ public sealed class RenPyStructureReader
         RegexOptions.Compiled);
 
     private static readonly Regex MenuHeaderRegex = new(
-        @"^\s*menu(?:\s+(?<name>[A-Za-z_][A-Za-z0-9_]*))?\s*:\s*$",
+        $@"^\s*menu(?:\s+(?<name>{TransferLabel}))?(?:\s*\(.*\))?\s*:\s*(?:#.*)?$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex IfHeaderRegex = new(
@@ -123,7 +128,8 @@ public sealed class RenPyStructureReader
             public FileAnalysis(ScriptDocument document)
             {
                 Lines = Regex.Split(document.Text, "\r\n|\r|\n");
-                Screens = BuildScreenTargets(Lines, BuildPythonFunctionTargets(Lines));
+                var screenLines = IgnoreCopiedPython(document, Lines);
+                Screens = BuildScreenTargets(screenLines, BuildPythonFunctionTargets(screenLines));
                 UsesScreens = Lines.Any(line => CallScreenRegex.IsMatch(line) || ShowScreenRegex.IsMatch(line));
             }
 
@@ -184,8 +190,9 @@ public sealed class RenPyStructureReader
         var fileName = Path.GetFileName(relativePath);
         var starts = document.Statements.Select(statement => statement.Line).ToHashSet();
         var syntaxLines = lines.Select((line, index) => starts.Contains(index + 1) ? line : "").ToArray();
-        var localPythonFunctionTargets = BuildPythonFunctionTargets(syntaxLines);
-        var localScreenTargets = BuildScreenTargets(syntaxLines, localPythonFunctionTargets);
+        var screenLines = IgnoreCopiedPython(document, syntaxLines);
+        var localPythonFunctionTargets = BuildPythonFunctionTargets(screenLines);
+        var localScreenTargets = BuildScreenTargets(screenLines, localPythonFunctionTargets);
 
         for (var i = 0; i < lines.Length; i++)
         {
@@ -208,20 +215,25 @@ public sealed class RenPyStructureReader
 
         var statements = document.Statements;
         var statementIndex = statements.Select((item, index) => (item.Start, index)).ToDictionary(pair => pair.Start, pair => pair.index);
-        var topLevel = statements.Where(statement => statement.Indent == 0).ToList();
+        var boundaries = statements.Where(statement => statement.Indent == 0 &&
+            (ScriptDocument.IsLabelDeclaration(statement.Code) || IsNonRuntimeStatement(statement))).ToList();
         string? owner = null;
-        for (var i = 0; i < topLevel.Count; i++)
+        for (var i = 0; i < boundaries.Count; i++)
         {
-            var header = topLevel[i];
+            var header = boundaries[i];
             var labelName = document.GetLabel(header);
             if (labelName is null)
                 continue;
             if (labelName.StartsWith('.'))
+            {
+                if (owner is null)
+                    continue;
                 labelName = owner + labelName;
-            else if (!labelName.Contains('.'))
-                owner = labelName;
+            }
+            else
+                owner = labelName.Split('.', 2)[0];
 
-            var next = i + 1 < topLevel.Count ? topLevel[i + 1] : null;
+            var next = i + 1 < boundaries.Count ? boundaries[i + 1] : null;
             var endIndex = (next?.Line ?? lines.Length + 1) - 2;
             while (endIndex >= header.EndLine && (string.IsNullOrWhiteSpace(lines[endIndex]) || lines[endIndex].StartsWith('#')))
                 endIndex--;
@@ -244,15 +256,23 @@ public sealed class RenPyStructureReader
                 endIndex + 1,
                 bodyLines));
 
-            var nextRuntime = topLevel.Skip(i + 1).FirstOrDefault(statement =>
-                !Regex.IsMatch(statement.Code, @"^(?:define|default|image|screen|init|transform|style|translate)\b"));
+            var headerIndex = IndexOf(header);
+            var endStatement = next is null ? statements.Count : IndexOf(next);
+            var nextRuntime = statements.Skip(endStatement).FirstOrDefault(statement =>
+                statement.Indent == 0 && !IsNonRuntimeStatement(statement));
             var nextLabelName = nextRuntime is null ? null : document.GetLabel(nextRuntime);
             if (nextLabelName?.StartsWith('.') == true)
                 nextLabelName = owner + nextLabelName;
-            var validLines = statements.Skip(statementIndex[header.Start] + 1)
-                .TakeWhile(statement => next is null || statement.Start < next.Start)
-                .Select(statement => statement.Line).ToHashSet();
-            var linkLines = bodyLines.Select((line, index) => validLines.Contains(header.EndLine + index + 1) ? line : "").ToList();
+            var bodyStatements = statements.Skip(headerIndex + 1).Take(endStatement - headerIndex - 1).ToArray();
+            var unindented = bodyStatements.FirstOrDefault(statement => statement.Indent == 0);
+            var blockEnd = unindented is null ? endStatement : IndexOf(unindented);
+            var endsWithTransfer = document.EndsWithTransfer(headerIndex, blockEnd) ||
+                unindented is not null && document.EndsWithTransfer(blockEnd - 1, endStatement);
+            var rawHeader = document.Text.AsSpan(header.Start, header.End - header.Start);
+            var copied = rawHeader.Contains(ScriptDocument.GraphCopiedLabelMarker.AsSpan(), StringComparison.Ordinal);
+            var opaquePython = copied && rawHeader.Contains(ScriptDocument.GraphCopiedPythonMarker.AsSpan(), StringComparison.Ordinal) &&
+                bodyStatements.Any(statement => ScriptDocument.IsPythonBlock(statement) || statement.Code.StartsWith('$'));
+            var linkLines = ReadLinkLines(document, lines, bodyStatements, header.EndLine + 1, bodyLines.Count, opaquePython);
             ParseLinksForLabel(
                 relativePath,
                 labelName,
@@ -262,11 +282,79 @@ public sealed class RenPyStructureReader
                 nextLabelName,
                 screenTargets,
                 localScreenTargets,
-                document.EndsWithTransfer(IndexOf(header), next is null ? statements.Count : IndexOf(next)),
-                links);
+                endsWithTransfer,
+                links, copied);
+            if (opaquePython)
+                links.Add(new StructureLinkItem("dynamic", labelName, "", "Проверьте внешние переходы в скопированном Python.",
+                    relativePath, header.Line, isComputedTarget: true));
 
             int IndexOf(ScriptStatement item) => statementIndex[item.Start];
         }
+    }
+
+    private static bool IsNonRuntimeStatement(ScriptStatement statement) =>
+        Regex.IsMatch(statement.Code, @"^(?:define|default|image|screen|init|transform|style|translate)\b");
+
+    private static string[] IgnoreCopiedPython(ScriptDocument document, string[] lines)
+    {
+        if (!document.Text.Contains(ScriptDocument.GraphCopiedPythonMarker, StringComparison.Ordinal))
+            return lines;
+        var result = (string[])lines.Clone();
+        var opaque = false;
+        foreach (var statement in document.Statements)
+        {
+            if (statement.Indent == 0)
+                opaque = (document.GetLabel(statement) is not null || document.GetGraphPythonId(statement).HasValue) &&
+                    document.Text.AsSpan(statement.Start, statement.End - statement.Start)
+                        .Contains(ScriptDocument.GraphCopiedPythonMarker.AsSpan(), StringComparison.Ordinal);
+            else if (opaque)
+                Array.Fill(result, "", statement.Line - 1, statement.EndLine - statement.Line + 1);
+        }
+        return result;
+    }
+
+    internal static bool IsPythonTransfer(ScriptStatement statement) => PythonTransfer.IsMatch(statement.Code);
+
+    private static string[] ReadLinkLines(ScriptDocument document, string[] lines, ScriptStatement[] body, int start, int count,
+        bool suppressPythonTransfers)
+    {
+        var result = new string[count];
+        Array.Fill(result, "");
+        int? pythonIndent = null;
+        int? deferredIndent = null;
+        foreach (var statement in body)
+        {
+            if (statement.Indent <= pythonIndent)
+            {
+                pythonIndent = null;
+                deferredIndent = null;
+            }
+            if (statement.Indent <= deferredIndent)
+                deferredIndent = null;
+            if (deferredIndent.HasValue)
+                continue;
+
+            var line = lines[statement.Line - 1];
+            var pythonTransfer = IsPythonTransfer(statement);
+            if (pythonTransfer && suppressPythonTransfers &&
+                !line.Contains(ScriptDocument.GraphCopiedDirectPythonMarker, StringComparison.Ordinal))
+                continue;
+            if (pythonIndent.HasValue)
+            {
+                if (DeferredPythonBody.IsMatch(statement.Code))
+                    deferredIndent = statement.Indent;
+                if (!pythonTransfer && !IfHeaderRegex.IsMatch(line) && !ElifHeaderRegex.IsMatch(line) && !ElseHeaderRegex.IsMatch(line) &&
+                    !line.TrimStart().StartsWith("pass " + ScriptDocument.DetachedTransferMarker, StringComparison.Ordinal))
+                    continue;
+            }
+            else if (ScriptDocument.IsPythonBlock(statement))
+                pythonIndent = statement.Indent;
+
+            result[statement.Line - start] = statement.EndLine == statement.Line ? line :
+                pythonTransfer ? document.Text[statement.Start..statement.End].TrimEnd('\r', '\n') :
+                MenuHeaderRegex.IsMatch(statement.Code) ? line[..statement.Indent] + statement.Code : line;
+        }
+        return result;
     }
 
     private static Dictionary<string, IReadOnlyList<(string kind, string target)>> BuildPythonFunctionTargets(IReadOnlyList<string> lines)
@@ -374,7 +462,7 @@ public sealed class RenPyStructureReader
         IReadOnlyDictionary<string, IReadOnlyList<(string kind, string target)>> screenTargets,
         IReadOnlyDictionary<string, IReadOnlyList<(string kind, string target)>> localScreenTargets,
         bool endsWithTransfer,
-        List<StructureLinkItem> links)
+        List<StructureLinkItem> links, bool skipScreenFallback)
     {
         int? currentMenuLine = null;
         var currentMenuIndent = -1;
@@ -432,7 +520,7 @@ public sealed class RenPyStructureReader
                 hasMenu = true;
                 currentMenuLine = lineNumber;
                 currentMenuIndent = indent;
-                currentMenuName = menuMatch.Groups["name"].Success ? menuMatch.Groups["name"].Value : null;
+                currentMenuName = menuMatch.Groups["name"].Success ? QualifyTarget(currentLabel, menuMatch.Groups["name"].Value) : null;
                 continue;
             }
 
@@ -467,7 +555,7 @@ public sealed class RenPyStructureReader
                     if (transfer.Target is null)
                     {
                         hasExplicitTransfer = true;
-                        links.Add(new StructureLinkItem("dynamic", currentLabel, "", line.Trim(), relativePath, lineNumber,
+                        links.Add(new StructureLinkItem("dynamic", currentLabel, "", line.Split(['\r', '\n'], 2)[0].Trim(), relativePath, lineNumber,
                             transferKind: transfer.Kind, isComputedTarget: true));
                     }
                     else
@@ -494,6 +582,16 @@ public sealed class RenPyStructureReader
                 if (!currentMenuLine.HasValue)
                     hasExplicitTransfer = true;
 
+                continue;
+            }
+
+            if (!currentMenuLine.HasValue && trimmed.StartsWith("pass " + ScriptDocument.DetachedTransferMarker, StringComparison.Ordinal))
+            {
+                hasExplicitTransfer = true;
+                var type = trimmed[("pass ".Length + ScriptDocument.DetachedTransferMarker.Length)..].Split(' ', 2)[0];
+                if (type is "jump" or "call" && TryGetConditionalContext(conditionStack, indent, out var detached))
+                    links.Add(new StructureLinkItem("branch", currentLabel, "(inline branch)", detached.branchKind,
+                        relativePath, lineNumber, detached.groupLine, transferKind: type));
                 continue;
             }
 
@@ -528,8 +626,9 @@ public sealed class RenPyStructureReader
             }
         }
 
-        if (!hasExplicitTransfer
+        if (!skipScreenFallback && !hasExplicitTransfer
             && !hasMenu
+            && bodyLines.Any(line => !string.IsNullOrWhiteSpace(line) && !IsCommentLine(line))
             && TryAddSingleLocalScreenFallback(relativePath, currentLabel, bodyEndLine, localScreenTargets, links))
         {
             return;
@@ -721,16 +820,22 @@ public sealed class RenPyStructureReader
 
     private static ParsedTransfer? ReadTransfer(string line)
     {
-        var expression = ExpressionTransfer.Match(line);
         var python = PythonTransfer.Match(line);
-        if (expression.Success || python.Success)
+        if (python.Success)
         {
-            var match = expression.Success ? expression : python;
-            var kind = match.Groups["kind"].Value;
-            var literal = LiteralTarget.Match(line[match.Length..]);
+            var kind = python.Groups["kind"].Value;
+            var literal = PythonLiteralTarget.Match(line[python.Length..]);
+            var target = literal.Success && (kind == "call" || literal.Groups["delimiter"].Value == ")")
+                ? literal.Groups["target"].Value : null;
+            return new ParsedTransfer(kind, target, true);
+        }
+        var expression = ExpressionTransfer.Match(line);
+        if (expression.Success)
+        {
+            var kind = expression.Groups["kind"].Value;
+            var literal = LiteralTarget.Match(line[expression.Length..]);
             var tail = literal.Groups["tail"].Value;
-            var literalOnly = python.Success ? tail.StartsWith(')') || kind == "call" && tail.StartsWith(',')
-                : tail.Length == 0 || tail.StartsWith('#') || kind == "call" && CallExpressionTail.IsMatch(tail);
+            var literalOnly = tail.Length == 0 || tail.StartsWith('#') || kind == "call" && CallExpressionTail.IsMatch(tail);
             return new ParsedTransfer(kind, literal.Success && literalOnly ? literal.Groups["target"].Value : null, true);
         }
 

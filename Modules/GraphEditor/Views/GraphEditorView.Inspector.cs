@@ -73,6 +73,7 @@ public partial class GraphEditorView
         TransitionInspectorLocation.Text = link is null ? "" : $"{link.FileName}:{link.Line}";
         TransitionInspectorCondition.Text = DescribeTransitionCondition(edge);
         OpenTransitionCodeButton.IsEnabled = link is { Line: > 0 } && _subscribedViewModel?.ProjectPath is not null;
+        RetargetTransitionButton.IsEnabled = DetachTransitionButton.IsEnabled = Controls.GraphCanvas.CanEditEdgeSource(edge);
 
         var canAnnotate = GraphCanvas.CanAnnotateTransition(edge);
         TransitionCommentText.IsEnabled = canAnnotate;

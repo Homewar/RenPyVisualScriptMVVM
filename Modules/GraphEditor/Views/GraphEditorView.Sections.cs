@@ -31,6 +31,7 @@ public partial class GraphEditorView
 
     private void ToggleSectionTool(object? sender, RoutedEventArgs e)
     {
+        ViewOptionsButton.Flyout?.Hide();
         GraphCanvas.SectionTool = DrawSectionToggle.IsChecked == true;
         if (GraphCanvas.SectionTool)
             StatsTextBlock.Text = "Протяните рамку файловой области на холсте.";
@@ -48,6 +49,7 @@ public partial class GraphEditorView
 
     private async Task EditRegionAsync(bool create, Rect? bounds = null, Node[]? selection = null, string? chosenPath = null)
     {
+        ViewOptionsButton.Flyout?.Hide();
         if (_saving || _subscribedViewModel is not { ProjectPath: not null } vm ||
             Locator.Current.GetService<IEditorDialogService>() is not { } dialogs)
             return;
@@ -149,7 +151,7 @@ public partial class GraphEditorView
         return await window.ShowDialog<FileChoice?>(Owner);
     }
 
-    private async Task MoveSectionNodesAsync(Node[] selection, GraphFileRegion target)
+    private async Task MoveSectionNodesAsync(Node[] selection, GraphFileRegion target, GraphCanvas.GeometryPlan? plan = null)
     {
         if (_saving || _subscribedViewModel is not { } vm || selection.Length == 0 || target.Missing ||
             selection.Any(node => !GraphCanvas.Nodes.Contains(node)))
@@ -159,7 +161,7 @@ public partial class GraphEditorView
             node.SourceDocumentId != target.DocumentId).ToArray();
         if (crossFile.Length == 0)
         {
-            GraphCanvas.ApplySectionPlacement(target, members);
+            GraphCanvas.ApplySectionPlacement(target, members, plan: plan);
             return;
         }
         if (members.Any(node => node.IsLabel && node.SourceFilePath is null) ||
@@ -173,7 +175,9 @@ public partial class GraphEditorView
             StatsTextBlock.Text = "Сохраните новый файл графа перед переносом в него.";
             return;
         }
-        if (GraphCanvas.PlanSectionPlacement(target, members, null, out var error) is not { } plan)
+        string? error = null;
+        plan ??= GraphCanvas.PlanSectionPlacement(target, members, null, out error);
+        if (plan is null)
         {
             StatsTextBlock.Text = error;
             return;
@@ -359,7 +363,8 @@ public partial class GraphEditorView
     private async Task RunSectionSourceOperationAsync(string title, string summary,
         Func<string, Editors.Models.ProjectStructureSnapshot, IReadOnlyList<ScriptPatch>> prepare,
         Action<GraphViewState, GraphSourceEdit> update, string[]? newPaths = null, string? deletedNodesPath = null,
-        ScriptRename[]? renames = null)
+        ScriptRename[]? renames = null, Action<GraphSourceEdit>? verify = null, bool confirm = true, Action? afterPublish = null,
+        Func<string?>? previewNote = null)
     {
         if (_saving || _openingConflict || _subscribedViewModel is not { } vm || _transactions is null ||
             Locator.Current.GetService<IEditorDialogService>() is not { } dialogs)
@@ -378,14 +383,19 @@ public partial class GraphEditorView
             var after = CaptureLayout(vm);
             var edit = await PrepareGraphSourceEditAsync(vm, prepare, newPaths);
             GraphRpyExporter.ValidateCompiledRemovals(vm.ProjectPath!, edit.Patches);
-            GraphRpyExporter.VerifyFileTransitions(edit.Baseline, edit.Projected, deletedNodesPath);
+            if (verify is null)
+                GraphRpyExporter.VerifyFileTransitions(edit.Baseline, edit.Projected, deletedNodesPath);
+            else
+                verify(edit);
             update(after, edit);
             KeepRetainedPythonPositions(after, edit);
-            var preview = summary + Environment.NewLine + Environment.NewLine +
+            var note = previewNote?.Invoke();
+            var preview = summary + (note is null ? "" : Environment.NewLine + note) + Environment.NewLine + Environment.NewLine +
                 string.Join(Environment.NewLine + Environment.NewLine, edit.Patches.Select(DescribePatch));
-            if (!await dialogs.ShowConfirmDialogAsync(Owner, title, preview, "Применить") || _closed || _closeAfterSave)
+            if (confirm && !await dialogs.ShowConfirmDialogAsync(Owner, title, preview, "Применить") || _closed || _closeAfterSave)
                 return;
-            PublishTransaction(vm, CommitGraphSourceEdit(vm, edit, after, renames ?? [], before));
+            PublishTransaction(vm, CommitGraphSourceEdit(vm, edit, after, renames ?? [], before, title));
+            afterPublish?.Invoke();
         }
         catch (Exception error)
         {

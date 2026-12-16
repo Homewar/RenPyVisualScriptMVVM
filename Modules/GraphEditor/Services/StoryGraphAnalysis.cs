@@ -8,6 +8,13 @@ internal static class StoryGraphAnalysis
 {
     internal sealed record Result(HashSet<Node> Reachable, IReadOnlyList<Node[]> Cycles);
 
+    public static HashSet<Node> ReachableFrom(IEnumerable<Edge> edges, Node entry)
+    {
+        var reachable = new HashSet<Node>();
+        Visit(entry, edges.ToLookup(edge => edge.Start, edge => edge.End), reachable);
+        return reachable;
+    }
+
     public static Result Analyze(IEnumerable<Node> nodes, IEnumerable<Edge> edges, Node? entry)
     {
         var outgoing = edges.ToLookup(edge => edge.Start, edge => edge.End);
@@ -44,6 +51,8 @@ internal static class StoryGraphAnalysis
         for (var index = order.Count - 1; index >= 0; index--)
         {
             var root = order[index];
+            if (visited.Contains(root))
+                continue;
             var component = Visit(root, incoming, visited);
             if (component.Length > 1 || component.Length == 1 && outgoing[root].Contains(root))
                 cycles.Add(component);

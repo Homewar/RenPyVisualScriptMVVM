@@ -12,7 +12,7 @@ internal static class StoryEdgeRouter
         bool StartRight, bool EndRight, double StartStub, double EndStub)
     {
         public Connection(Edge edge, StoryPortLayout.Port output, StoryPortLayout.Port input)
-            : this(edge, output.Node, input.Node, output.Center, input.Center, true, false, output.Stub, input.Stub) { }
+            : this(edge, output.Node, input.Node, output.Center, input.Center, output.Right, input.Right, output.Stub, input.Stub) { }
     }
 
     private readonly record struct FileMapPort(Edge Edge, bool Outgoing)
@@ -67,11 +67,32 @@ internal static class StoryEdgeRouter
         var space = new RoutingSpace(nodes.Select(node => node.Bounds.Inflate(ObstaclePadding)).ToArray(),
             separateTracks ? existingTracks : null, separateTracks);
         var result = new Dictionary<Edge, Point[]>();
+        var bends = new Dictionary<Edge, double>();
+        foreach (var group in connections.Where(c => c.StartPoint.Y != c.EndPoint.Y && c.StartRight != c.EndRight)
+                     .GroupBy(c => (c.Start, c.End, Down: c.EndPoint.Y > c.StartPoint.Y)))
+        {
+            if (group.Count() < 2)
+                continue;
+            var links = group.OrderBy(c => c.StartPoint.Y).ToArray();
+            var first = links[0];
+            var gap = Math.Abs(first.EndPoint.X - first.StartPoint.X);
+            var room = gap - 2 * links.Max(c => Math.Max(c.StartStub, c.EndStub));
+            if (room <= 0)
+                continue;
+            var step = Math.Min(12, room / (links.Length - 1));
+            var direction = first.StartRight == group.Key.Down ? -1 : 1;
+            var center = (first.StartPoint.X + first.EndPoint.X) / 2;
+            for (var i = 0; i < links.Length; i++)
+                bends[links[i].Edge] = center + direction * step * (i - (links.Length - 1) / 2d);
+        }
         foreach (var connection in connections.OrderBy(link => link.End.X <= link.Start.X))
         {
             var (exit, entry) = Leads(connection, nodes);
-            var interior = space.Find(exit, entry);
+            var interior = space.Find(exit, entry, horizontalLeads: true,
+                preferredX: bends.TryGetValue(connection.Edge, out var bend) ? bend : null);
             var path = Simplify([connection.StartPoint, .. interior, connection.EndPoint]);
+            if (path.Length < 2)
+                path = [connection.StartPoint, connection.EndPoint];
             result.Add(connection.Edge, path);
             if (separateTracks)
                 space.AddTrack(path);
@@ -106,26 +127,84 @@ internal static class StoryEdgeRouter
     {
         var (exit, entry) = Leads(connection, nodes);
         var obstacles = nodes.Select(node => node.Bounds.Inflate(ObstaclePadding)).ToArray();
-        var space = new RoutingSpace(obstacles, null, separateTracks: false);
-        Point[] anchors = [exit, .. route.Waypoints.Select(point => new Point(point.X, point.Y)), entry];
+        RoutingSpace? space = null;
+        var path = BuildManualPath(connection, exit, entry, route.Waypoints, route.IsLocked ? null : Detour);
+        return (path, HasConflict(connection, path, nodes));
+
+        Point[] Detour(Point[] pair)
+        {
+            if (!Segments(pair).Any(segment => obstacles.Any(segment.Crosses)))
+                return pair;
+            space ??= new RoutingSpace(obstacles, null, separateTracks: false);
+            return space.Find(pair[0], pair[^1]);
+        }
+    }
+
+    internal static Point[] PreviewManual(Connection connection, Point exit, Point entry, GraphRoutePoint[] waypoints) =>
+        BuildManualPath(connection, exit, entry, waypoints, null);
+
+    private static Point[] BuildManualPath(Connection connection, Point exit, Point entry, GraphRoutePoint[] waypoints,
+        Func<Point[], Point[]>? detour)
+    {
+        Point[] anchors = [exit, .. waypoints.Select(point => new Point(point.X, point.Y)), entry];
         var result = new List<Point> { connection.StartPoint };
-        var conflict = Segments([connection.StartPoint, exit]).Any(segment => nodes.Any(node =>
-                           node != connection.Start && segment.Crosses(node.Bounds.Inflate(ObstaclePadding)))) ||
-                       Segments([entry, connection.EndPoint]).Any(segment => nodes.Any(node =>
-                           node != connection.End && segment.Crosses(node.Bounds.Inflate(ObstaclePadding))));
+        AppendWithoutLoop(result, exit);
         for (var index = 1; index < anchors.Length; index++)
         {
             var first = anchors[index - 1];
             var last = anchors[index];
             Point[] pair = first.X == last.X || first.Y == last.Y
                 ? [first, last] : [first, new Point(last.X, first.Y), last];
-            if (!route.IsLocked && space.CollisionCount(pair) > 0)
-                pair = space.Find(first, last);
-            conflict |= space.CollisionCount(pair) > 0;
-            result.AddRange(pair);
+            foreach (var point in detour is null ? pair : detour(pair))
+                AppendWithoutLoop(result, point);
         }
-        result.Add(connection.EndPoint);
-        return (Simplify(result), conflict);
+        AppendWithoutLoop(result, connection.EndPoint);
+        var path = Simplify(result);
+        return path.Length > 1 ? path : [connection.StartPoint, connection.EndPoint];
+    }
+
+    private static void AppendWithoutLoop(List<Point> path, Point point)
+    {
+        var tip = path[^1];
+        if (tip == point)
+            return;
+        var next = new Segment(tip, point);
+        for (var index = 1; index < path.Count; index++)
+        {
+            var previous = new Segment(path[index - 1], path[index]);
+            if (!TryIntersection(previous, next, out var intersection) || intersection == tip)
+                continue;
+            path.RemoveRange(index, path.Count - index);
+            if (path[^1] != intersection)
+                path.Add(intersection);
+            break;
+        }
+        if (path[^1] != point)
+            path.Add(point);
+    }
+
+    private static bool TryIntersection(Segment previous, Segment next, out Point point)
+    {
+        point = default;
+        if (previous.Horizontal != next.Horizontal)
+        {
+            var horizontal = previous.Horizontal ? previous : next;
+            var vertical = previous.Horizontal ? next : previous;
+            point = new Point(vertical.Axis, horizontal.Axis);
+            return point.X >= horizontal.Min && point.X <= horizontal.Max &&
+                   point.Y >= vertical.Min && point.Y <= vertical.Max;
+        }
+        if (previous.Axis != next.Axis)
+            return false;
+        var low = Math.Max(previous.Min, next.Min);
+        var high = Math.Min(previous.Max, next.Max);
+        if (low > high)
+            return false;
+        var coordinate = next.Horizontal
+            ? Math.Clamp(next.B.X, low, high)
+            : Math.Clamp(next.B.Y, low, high);
+        point = next.Horizontal ? new Point(coordinate, next.Axis) : new Point(next.Axis, coordinate);
+        return true;
     }
 
     internal static bool Touches(Point[] path, Rect bounds) => Segments(path).Any(segment => segment.Crosses(bounds));
@@ -193,24 +272,38 @@ internal static class StoryEdgeRouter
             return count;
         }
 
+        private double SharedLength(Segment segment)
+        {
+            var shared = 0d;
+            if (_tracks.TryGetValue((segment.Horizontal, segment.Axis), out var sameTrack))
+                foreach (var other in sameTrack)
+                    shared += Math.Max(0, Math.Min(other.Max, segment.Max) - Math.Max(other.Min, segment.Min));
+            return shared;
+        }
+
         private double Cost(Segment segment)
         {
             var cost = segment.Max - segment.Min;
             if (!_separateTracks)
                 return cost;
-            if (_tracks.TryGetValue((segment.Horizontal, segment.Axis), out var sameTrack))
-                foreach (var other in sameTrack)
-                    cost += SharedTrackCost * Math.Max(0, Math.Min(other.Max, segment.Max) - Math.Max(other.Min, segment.Min));
+            cost += SharedTrackCost * SharedLength(segment);
             foreach (var other in segment.Horizontal ? _vertical : _horizontal)
                 if (other.Axis > segment.Min && other.Axis < segment.Max && segment.Axis > other.Min && segment.Axis < other.Max)
                     cost += CrossingCost;
             return cost;
         }
 
-        public Point[] Find(Point start, Point end)
+        public Point[] Find(Point start, Point end, bool horizontalLeads = false, double? preferredX = null)
         {
             if (start == end)
                 return [start];
+            // A perpendicular crossing alone shouldn't introduce four bends.
+            if (horizontalLeads && start.Y == end.Y)
+            {
+                var direct = new Segment(start, end);
+                if (Collisions(direct) == 0 && SharedLength(direct) == 0)
+                    return [start, end];
+            }
             Point[] best = [];
             var fewest = int.MaxValue;
             var bestCost = double.PositiveInfinity;
@@ -219,6 +312,13 @@ internal static class StoryEdgeRouter
                 var candidate = Simplify(points);
                 var collisions = 0;
                 var cost = 0d;
+                if (horizontalLeads)
+                {
+                    if (candidate[0].Y != candidate[1].Y)
+                        cost += TurnCost;
+                    if (candidate[^1].Y != candidate[^2].Y)
+                        cost += TurnCost;
+                }
                 Segment? previous = null;
                 foreach (var segment in Segments(candidate))
                 {
@@ -236,7 +336,19 @@ internal static class StoryEdgeRouter
             }
 
             var middleX = (start.X + end.X) / 2;
+            if (preferredX is { } xBend && xBend > Math.Min(start.X, end.X) && xBend < Math.Max(start.X, end.X))
+                Offer(start, new Point(xBend, start.Y), new Point(xBend, end.Y), end);
             var middleY = (start.Y + end.Y) / 2;
+            // A clear straight track without penalties already meets the length lower bound.
+            if (start.Y == end.Y || start.X == end.X)
+            {
+                Offer(start, end);
+                if (fewest == 0 && bestCost == Math.Abs(start.X - end.X) + Math.Abs(start.Y - end.Y))
+                    return best;
+            }
+            // Prefer a centered bend on ties, away from both cards.
+            if (horizontalLeads && start.X != end.X && start.Y != end.Y)
+                Offer(start, new Point(middleX, start.Y), new Point(middleX, end.Y), end);
             var channelCount = _separateTracks ? 24 : 12;
             foreach (var x in NearestChannels(_channelsX, middleX).Take(channelCount)
                          .Concat(new[] { start.X, end.X, middleX, middleX - 8, middleX + 8 }).Distinct())

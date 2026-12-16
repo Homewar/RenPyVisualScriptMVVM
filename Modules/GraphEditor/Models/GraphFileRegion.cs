@@ -25,6 +25,8 @@ public sealed class GraphFileRegion : IJsonOnDeserializing
     public string? PendingRenameTo { get; set; }
     public bool PendingCreate { get; set; }
     public bool Missing { get; set; }
+    [JsonIgnore]
+    internal bool IsTechnicalOnly { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string? Diagnostic { get; set; }
 

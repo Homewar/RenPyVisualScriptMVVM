@@ -73,8 +73,8 @@ public sealed class ScriptSymbolIndex
             if (document.GetLabel(statement) is { } rawLabel)
             {
                 var name = rawLabel.StartsWith('.') ? owner + rawLabel : rawLabel;
-                if (!rawLabel.Contains('.'))
-                    owner = rawLabel;
+                if (!rawLabel.StartsWith('.'))
+                    owner = rawLabel.Split('.', 2)[0];
                 yield return new ScriptDeclaration(ScriptSymbolKind.Label, name, document.Path, statement);
                 continue;
             }

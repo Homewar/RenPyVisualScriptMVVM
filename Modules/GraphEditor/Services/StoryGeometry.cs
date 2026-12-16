@@ -27,16 +27,31 @@ internal static class StoryGeometry
         return new Rect(bounds.Position, new Size(Math.Max(bounds.Width, minimum.Width), Math.Max(bounds.Height, minimum.Height)));
     }
 
-    public static Rect Resize(Rect original, Size minimum, IEnumerable<Rect> children)
+    public readonly record struct ResizeCorner(bool Left, bool Top)
     {
-        var right = original.Left + minimum.Width;
-        var bottom = original.Top + minimum.Height;
+        public Size RequestedSize(Rect original, Vector delta) => new(
+            Math.Max(MinimumWidth, original.Width + (Left ? -delta.X : delta.X)),
+            Math.Max(MinimumHeight, original.Height + (Top ? -delta.Y : delta.Y)));
+    }
+
+    public static Rect Resize(Rect original, Size minimum, IEnumerable<Rect> children, ResizeCorner corner = default)
+    {
+        var left = corner.Left ? original.Right - minimum.Width : original.Left;
+        var right = corner.Left ? original.Right : original.Left + minimum.Width;
+        var top = corner.Top ? original.Bottom - minimum.Height : original.Top;
+        var bottom = corner.Top ? original.Bottom : original.Top + minimum.Height;
         foreach (var child in children)
         {
-            right = Math.Max(right, child.Right + SidePadding);
-            bottom = Math.Max(bottom, child.Bottom + SidePadding);
+            if (corner.Left)
+                left = Math.Min(left, child.Left - SidePadding);
+            else
+                right = Math.Max(right, child.Right + SidePadding);
+            if (corner.Top)
+                top = Math.Min(top, child.Top - HeaderPadding);
+            else
+                bottom = Math.Max(bottom, child.Bottom + SidePadding);
         }
-        return new Rect(original.Left, original.Top, right - original.Left, bottom - original.Top);
+        return new Rect(left, top, right - left, bottom - top);
     }
 
     public static bool Overlaps(Rect first, Rect second, double gap) =>
@@ -45,6 +60,10 @@ internal static class StoryGeometry
 
     public static Rect Move(Rect bounds, Vector delta) => new(bounds.Position + delta, bounds.Size);
 
+    internal static Rect ContentArea(Rect frame) =>
+        new(frame.Left + SidePadding, frame.Top + HeaderPadding,
+            Math.Max(0, frame.Width - 2 * SidePadding), Math.Max(0, frame.Height - HeaderPadding - SidePadding));
+
     public static Vector NearestOffset(IReadOnlyCollection<Rect> moving, IReadOnlyCollection<Rect> obstacles, double gap)
     {
         if (!moving.Any(card => obstacles.Any(obstacle => Overlaps(card, obstacle, gap))))
@@ -52,12 +71,7 @@ internal static class StoryGeometry
 
         // Each pair forbids an open rectangle of possible translations. The nearest point outside
         // their union lies on an axis or on one of the vertical boundaries.
-        var forbidden = (from card in moving
-                         from obstacle in obstacles
-                         let left = obstacle.Left - card.Right - gap
-                         let top = obstacle.Top - card.Bottom - gap
-                         select new Rect(left, top, obstacle.Width + card.Width + 2 * gap,
-                             obstacle.Height + card.Height + 2 * gap)).ToArray();
+        var forbidden = ForbiddenOffsets(moving, obstacles, gap).ToArray();
         var best = new Vector(NearestFree(forbidden.Where(rect => rect.Top < -Epsilon && rect.Bottom > Epsilon)
             .Select(rect => (rect.Left, rect.Right))), 0);
         foreach (var x in forbidden.SelectMany(rect => new[] { rect.Left, rect.Right }).Append(0)
@@ -74,6 +88,67 @@ internal static class StoryGeometry
         }
         return best;
     }
+
+    internal static bool TryPlaceInside(IReadOnlyCollection<Rect> moving, IReadOnlyCollection<Rect> obstacles,
+        Rect area, out Vector offset)
+    {
+        offset = default;
+        var cluster = moving.Aggregate((first, second) => first.Union(second));
+        var minX = area.Left - cluster.Left;
+        var maxX = area.Right - cluster.Right;
+        var minY = area.Top - cluster.Top;
+        var maxY = area.Bottom - cluster.Bottom;
+        if (minX > maxX || minY > maxY)
+            return false;
+        var nearest = new Vector(Math.Clamp(0, minX, maxX), Math.Clamp(0, minY, maxY));
+        if (!moving.Any(rect => obstacles.Any(obstacle => Overlaps(Move(rect, nearest), obstacle, NodeGap))))
+        {
+            offset = nearest;
+            return true;
+        }
+
+        var forbidden = ForbiddenOffsets(moving, obstacles, NodeGap)
+            .Where(rect => rect.Left < maxX && rect.Right > minX && rect.Top < maxY && rect.Bottom > minY).ToArray();
+        var best = double.PositiveInfinity;
+        foreach (var x in forbidden.SelectMany(rect => new[] { rect.Left, rect.Right }).Append(nearest.X)
+                     .Where(x => x >= minX && x <= maxX).Distinct().OrderBy(Math.Abs))
+        {
+            if (Math.Abs(x) >= best)
+                break;
+            var start = minY;
+            foreach (var interval in forbidden.Where(rect => x > rect.Left + Epsilon && x < rect.Right - Epsilon)
+                         .OrderBy(rect => rect.Top))
+            {
+                if (interval.Bottom <= start)
+                    continue;
+                Consider(start, Math.Min(interval.Top, maxY));
+                start = interval.Bottom;
+                if (start > maxY)
+                    break;
+            }
+            Consider(start, maxY);
+
+            void Consider(double low, double high)
+            {
+                if (low > high)
+                    return;
+                var candidate = new Vector(x, Math.Clamp(0, low, high));
+                if (candidate.Length < best)
+                {
+                    nearest = candidate;
+                    best = candidate.Length;
+                }
+            }
+        }
+        offset = nearest;
+        return double.IsFinite(best);
+    }
+
+    private static IEnumerable<Rect> ForbiddenOffsets(IEnumerable<Rect> moving, IEnumerable<Rect> obstacles, double gap) =>
+        from card in moving
+        from obstacle in obstacles
+        select new Rect(obstacle.Left - card.Right - gap, obstacle.Top - card.Bottom - gap,
+            obstacle.Width + card.Width + 2 * gap, obstacle.Height + card.Height + 2 * gap);
 
     internal static double NearestFree(IEnumerable<(double Low, double High)> intervals)
     {

@@ -53,7 +53,7 @@ public partial class GraphEditorView
                     {
                         layout.Regions.RemoveAll(region => region.DocumentId == source.DocumentId);
                         layout.NodePositions.RemoveAll(position => ids.Contains(position.NodeId));
-                        layout.TransitionComments.RemoveAll(comment => ids.Contains(comment.Key.Source.NodeId) || ids.Contains(comment.Key.Target.NodeId));
+                        GraphCanvas.PreserveTransitionComments(layout, key => ids.Contains(key.Source.NodeId) || ids.Contains(key.Target.NodeId));
                         layout.ManualEdgeRoutes.RemoveAll(route => ids.Contains(route.Key.Source.NodeId) || ids.Contains(route.Key.Target.NodeId));
                         layout.WalkScenarios.RemoveAll(walk => ids.Contains(walk.Start.NodeId) || walk.Steps.Any(step => ids.Contains(step.Target.NodeId)));
                         foreach (var route in layout.Routes)

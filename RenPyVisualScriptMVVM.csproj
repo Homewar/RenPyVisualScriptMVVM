@@ -17,6 +17,7 @@
     <AvaloniaResource Remove="Assets\RenpyProjectSourceFiles\**" />
     <AvaloniaXaml Remove="Assets\RenpyProjectSourceFiles\**" />
     <Compile Remove="Assets\RenpyProjectSourceFiles\**;Tests\**" />
+    <InternalsVisibleTo Include="GraphSync.Tests" />
     <EmbeddedResource Remove="Assets\RenpyProjectSourceFiles\**" />
     <None Remove="Assets\RenpyProjectSourceFiles\**" />
   </ItemGroup>

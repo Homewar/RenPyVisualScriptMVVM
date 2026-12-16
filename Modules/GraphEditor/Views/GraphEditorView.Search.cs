@@ -42,8 +42,20 @@ public partial class GraphEditorView
 
     private void GraphSnapChanged(object? sender, RoutedEventArgs e)
     {
+        if (GraphCanvas is null)
+            return;
+        if (sender == SnapGridToggle)
+            GraphCanvas.SnapToGrid = SnapGridToggle.IsChecked == true;
+        else if (sender == SnapItemsToggle)
+            GraphCanvas.SnapToItems = SnapItemsToggle.IsChecked == true;
+        else if (sender == SmartGuidesToggle)
+            GraphCanvas.ShowSmartGuides = SmartGuidesToggle.IsChecked == true;
+    }
+
+    private void AnnotationsChanged(object? sender, RoutedEventArgs e)
+    {
         if (GraphCanvas is not null && sender is Avalonia.Controls.Primitives.ToggleButton toggle)
-            GraphCanvas.SnapToGrid = toggle.IsChecked == true;
+            GraphCanvas.SetAnnotationVisibility(toggle.IsChecked == true);
     }
 
     private void LockGraphSelection(object? sender, RoutedEventArgs e) => LockGraphSelection(true);
@@ -66,14 +78,13 @@ public partial class GraphEditorView
             StatsTextBlock.Text = byFile ? "Выберите файл с двумя или более узлами" : "Выделите два или более узлов";
     }
 
-    private void AlignGraphSelection(object? sender, RoutedEventArgs e) => OrganizeGraphSelection(false);
-    private void DistributeGraphSelection(object? sender, RoutedEventArgs e) => OrganizeGraphSelection(true);
-
-    private void OrganizeGraphSelection(bool distribute)
+    private void AlignSelectionClick(object? sender, RoutedEventArgs e)
     {
-        if (!_saving && !GraphCanvas.OrganizeSelection(distribute))
-            StatsTextBlock.Text = distribute ? "Выделите три или более узлов" : "Выделите два или более узлов";
-        ViewOptionsButton.Flyout?.Hide();
+        SelectionTools.Flyout?.Hide();
+        if (!_saving && sender is Avalonia.Controls.Button { Tag: string value } &&
+            Enum.TryParse<Controls.GraphCanvas.Alignment>(value, out var alignment))
+            GraphCanvas.AlignSelection(alignment);
+        GraphCanvas.Focus();
     }
 
     private void OpenGraphSearch(object? sender, RoutedEventArgs e)

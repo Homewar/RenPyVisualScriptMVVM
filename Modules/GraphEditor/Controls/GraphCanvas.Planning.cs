@@ -5,7 +5,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Media;
+using Avalonia.Input;
 using RenPyVisualScriptMVVM.Modules.GraphEditor.Models;
+using RenPyVisualScriptMVVM.Modules.GraphEditor.Services;
 
 namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls;
 
@@ -17,13 +19,134 @@ public partial class GraphCanvas
     private Node? NoteOwner(GraphNote note) => note.Kind == "comment" && note.Members.Length > 0
         ? Nodes.FirstOrDefault(node => node.NodeId == note.Members[0]) : null;
 
-    private bool IsPlanningNoteShown(GraphNote note) => note.Kind == "comment"
-        ? NoteOwner(note) is { } owner && _shownNodes.Contains(owner)
-        : !_activeGroupId.HasValue || note.ParentGroupId == _activeGroupId;
+    internal bool ShowAnnotations { get; set; } = true;
+    internal void SetAnnotationVisibility(bool visible)
+    {
+        if (!visible)
+        {
+            EndNoteEdit(commitChanges: true);
+            _selectedNote = null;
+        }
+        ShowAnnotations = visible;
+        RebuildChildren();
+    }
+    private GraphNote? _dragGroup;
+    private Point _groupDragStart;
+    private Node[] _groupDragMembers = [];
+    private Vector _groupDragOffset;
+    private bool _editingDescription;
+    private static double DisplayNoteHeight(GraphNote note) => note.Collapsed ? Math.Min(note.Height, 48) : note.Height;
 
-    private Point GetNoteCenter(GraphNote note) => (NoteOwner(note)?.Position ?? default) + new Vector(note.X, note.Y);
+    private MenuItem AnnotationAction(string title, Action action)
+    {
+        var item = new MenuItem { Header = title };
+        item.Click += (_, _) => { CloseContextMenu(); action(); };
+        return item;
+    }
 
-    private string NoteHeading(GraphNote note) => NoteOwner(note) is { } owner ? $"{owner.Title}\n" : "";
+    private void ChangeAnnotation(Action change)
+    {
+        BeginRegionEdit();
+        change();
+        NotifyGraphChanged();
+        RebuildChildren();
+    }
+
+    private Edge? NoteEdge(GraphNote note)
+    {
+        if (note.Transition is not { } key)
+            return null;
+        var matches = Edges.Where(edge => TransitionKey(edge) == key).Take(2).ToArray();
+        if (matches.Length == 0)
+            matches = Edges.Where(edge => (TransitionKey(edge) with { TransitionId = null }) ==
+                (key with { TransitionId = null })).Take(2).ToArray();
+        return matches.Length == 1 ? matches[0] : null;
+    }
+
+    private Point? NoteAnchor(GraphNote note)
+    {
+        if (NoteOwner(note) is { } node)
+            return node.Position;
+        if (note.RegionId is { } regionId && Regions.Find(region => region.SectionId == regionId && !region.Hidden) is { } region)
+            return DisplayRegionBounds(region).TopRight;
+        if (NoteEdge(note) is { } edge)
+            return _drawnEdges.TryGetValue(edge, out var route) ? route[route.Length / 2] :
+                new Point((edge.Start.X + edge.End.X) / 2, (edge.Start.Y + edge.End.Y) / 2);
+        return null;
+    }
+
+    private bool IsPlanningNoteShown(GraphNote note) => ShowAnnotations &&
+        (!_activeGroupId.HasValue || note.ParentGroupId == _activeGroupId) &&
+        (NoteOwner(note) is not { } owner || _shownNodes.Contains(owner));
+
+    private Point GetNoteCenter(GraphNote note) => (NoteAnchor(note) ??
+        (note.Kind == "comment" ? new Point(note.FallbackX, note.FallbackY) : default)) + new Vector(note.X, note.Y);
+
+    private string NoteHeading(GraphNote note) => note.Kind != "comment" ? "" :
+        NoteOwner(note) is { } owner ? $"{owner.Title}\n" :
+        NoteAnchor(note) is null ? "Цель отсутствует\n" : "Комментарий\n";
+
+    private GraphNote CaptureNote(GraphNote note)
+    {
+        var copy = note.Copy();
+        if (NoteAnchor(note) is { } anchor)
+            (copy.FallbackX, copy.FallbackY) = (anchor.X, anchor.Y);
+        return copy;
+    }
+
+    internal void PreserveTransitionComments(GraphViewState layout, Func<GraphTransitionKey, bool> remove)
+    {
+        foreach (var comment in layout.TransitionComments.Where(comment => remove(comment.Key)).ToArray())
+        {
+            var note = new GraphNote { Kind = "comment", Text = comment.Text, Transition = comment.Key, X = 145 };
+            var anchor = NoteAnchor(note) ?? WorldViewport.Center;
+            (note.FallbackX, note.FallbackY) = (anchor.X, anchor.Y);
+            layout.Notes.Add(note);
+            layout.TransitionComments.Remove(comment);
+        }
+    }
+
+    private void AddAttachedNote(Guid? region, GraphTransitionKey? edge, Point fallback)
+    {
+        BeginRegionEdit("Добавить комментарий");
+        var note = new GraphNote { Kind = "comment", RegionId = region, Transition = edge,
+            FallbackX = fallback.X, FallbackY = fallback.Y, X = 145, Text = "", ParentGroupId = _activeGroupId };
+        Notes.Add(note);
+        NotifyGraphChanged();
+        BeginNoteEdit(note);
+    }
+
+    private void DragPlanningGroup(Point point)
+    {
+        _groupDragOffset = point - _groupDragStart;
+        if (_groupDragMembers.Any(IsFixedForArrangement))
+        {
+            SetGeometryPreview(null, "В группе есть закреплённые узлы.");
+            return;
+        }
+        var cards = _groupDragMembers.ToDictionary(node => node, node => StoryGeometry.Move(node.Bounds, _groupDragOffset));
+        var plan = PlanExactCardPlacement(cards, out var error);
+        SetGeometryPreview(plan, error);
+    }
+
+    private void FinishPlanningGroup()
+    {
+        var group = _dragGroup!;
+        _dragGroup = null;
+        if (_geometryPreview is { } plan)
+        {
+            BeginRegionEdit("Переместить логическую группу");
+            var groupIds = ChapterContents(group).Select(item => item.GroupId).ToHashSet();
+            foreach (var note in Notes.Where(note => groupIds.Contains(note.GroupId) ||
+                note.Kind != "comment" && note.ParentGroupId is { } parent && groupIds.Contains(parent)))
+                (note.X, note.Y) = (note.X + _groupDragOffset.X, note.Y + _groupDragOffset.Y);
+            CommitGeometry(plan, null);
+        }
+        else if (_geometryError is { } error)
+            GeometryRejected?.Invoke(error);
+        ClearGeometryPreview();
+        RebuildChildren();
+    }
 
     private MenuItem BuildNoteColorMenu(GraphNote note)
     {
@@ -72,8 +195,10 @@ public partial class GraphCanvas
         var ids = _selectedNodes.Where(node => !IsDerivedNode(node)).Select(node => node.NodeId).ToArray();
         if (string.IsNullOrWhiteSpace(name) || !allowEmpty && ids.Length < 2)
             return null;
-        BeginRegionEdit();
-        var group = new GraphNote { Kind = "group", Text = name.Trim(), Members = ids, ParentGroupId = _activeGroupId };
+        BeginRegionEdit("Создать логическую группу");
+        var topLeft = WorldViewport.Center;
+        var group = new GraphNote { Kind = "group", Text = name.Trim(), Members = ids, ParentGroupId = _activeGroupId,
+            X = topLeft.X, Y = topLeft.Y };
         Notes.Add(group);
         NotifyGraphChanged();
         RebuildChildren();
@@ -156,7 +281,7 @@ public partial class GraphCanvas
     {
         if (FindChapter(id) is not { } chapter || string.IsNullOrWhiteSpace(name) || chapter.Text == name.Trim())
             return false;
-        BeginRegionEdit();
+        BeginRegionEdit("Переименовать логическую группу");
         chapter.Text = name.Trim();
         RebuildChildren();
         NotifyGraphChanged();
@@ -167,7 +292,7 @@ public partial class GraphCanvas
     {
         if (FindChapter(id) is not { } chapter || chapter.ParentGroupId != _activeGroupId)
             return false;
-        BeginRegionEdit();
+        BeginRegionEdit("Удалить логическую группу");
         RemovePlanningNote(chapter);
         RebuildChildren();
         NotifyGraphChanged();
@@ -184,57 +309,67 @@ public partial class GraphCanvas
 
     private void DrawPlanningGroups()
     {
-        if (!Notes.Any(note => note.Kind == "group"))
+        if (!ShowAnnotations || !Notes.Any(note => note.Kind == "group"))
             return;
         var index = _shownNodes.ToLookup(node => node.NodeId);
+        var titleRows = new Dictionary<Point, int>();
         foreach (var group in CurrentChapters)
         {
             var members = ChapterMembers(group).SelectMany(id => index[id]).Select(GetNodeRect).ToArray();
-            if (members.Length == 0)
-                continue;
-            var bounds = members.Aggregate((a, b) => a.Union(b)).Inflate(12);
+            var contents = members.Length == 0 ? new Rect(group.X, group.Y, group.Width, group.Height) :
+                members.Aggregate((a, b) => a.Union(b)).Inflate(12);
+            var bounds = new Rect(contents.Position, new Size(Math.Max(contents.Width, group.Width),
+                group.Collapsed ? 0 : Math.Max(contents.Height, group.Height)));
             if (!bounds.Inflate(20 / _viewportScale).Intersects(WorldViewport))
                 continue;
             var position = ToScreen(bounds.TopLeft);
+            var titleRow = titleRows.GetValueOrDefault(position) + 1;
+            titleRows[position] = titleRow;
+            var titleTop = position.Y - 19 * titleRow;
             var frame = new Rectangle
             {
                 Width = bounds.Width * _viewportScale,
                 Height = bounds.Height * _viewportScale + 19,
-                Fill = PlanningFill, Stroke = PlanningOutline, StrokeThickness = 1,
+                Fill = Color.TryParse(group.Color ?? "", out var color) ? new SolidColorBrush(color, .14) : PlanningFill,
+                Stroke = Color.TryParse(group.Color ?? "", out color) ? new SolidColorBrush(color) : PlanningOutline, StrokeThickness = 1,
                 IsHitTestVisible = false
             };
             SetLeft(frame, position.X);
             SetTop(frame, position.Y - 19);
             Children.Add(frame);
-            var title = new TextBlock { Text = group.Text, Foreground = PlanningOutline, IsHitTestVisible = true };
-            ToolTip.SetTip(title, "Двойной щелчок открывает главу");
+            var title = new TextBlock { Text = group.Collapsed ? $"{group.Text} · {members.Length}" : group.Text,
+                Foreground = PlanningOutline, IsHitTestVisible = true,
+                FontWeight = group.Emphasized ? FontWeight.Bold : FontWeight.Normal };
+            ToolTip.SetTip(title, string.IsNullOrWhiteSpace(group.Description) ? "Перетащите заголовок, чтобы переместить группу" : group.Description);
+            title.ContextRequested += (_, e) =>
+            {
+                ShowNoteContextMenu(group);
+                e.Handled = true;
+            };
             title.PointerPressed += (_, e) =>
             {
-                var buttons = e.GetCurrentPoint(title).Properties;
-                if (buttons.IsRightButtonPressed)
-                {
-                    CloseContextMenu();
-                    ShowNoteContextMenu(group);
-                }
-                else if (buttons.IsLeftButtonPressed)
-                {
-                    if (e.ClickCount >= 2)
-                        EnterChapter(group.GroupId);
-                }
-                else
-                {
+                if (!e.GetCurrentPoint(title).Properties.IsLeftButtonPressed)
                     return;
+                if (e.ClickCount >= 2)
+                    ChangeAnnotation(() => group.Collapsed = !group.Collapsed);
+                else if (_gesturePointer is null)
+                {
+                    Focus();
+                    _selectedNote = group;
+                    _dragGroup = group;
+                    _groupDragStart = ToWorld(e.GetPosition(this));
+                    _groupDragMembers = WithSectionChildren(FindChapterCards(group));
+                    TrackPointer(e.Pointer, MouseButton.Left, e.GetPosition(this));
                 }
                 e.Handled = true;
             };
             SetLeft(title, position.X + 6);
-            SetTop(title, position.Y - 19);
+            SetTop(title, titleTop);
             Children.Add(title);
             if (_editingNote == group)
             {
-                var editor = CreateNoteTextBox(group, position.X, position.Y - 19, 255, 75);
-                _noteTextBox = editor;
-                Children.Add(editor);
+                ShowNoteEditor(group, position.X, titleTop, bounds.Width * _viewportScale,
+                    _editingDescription ? 120 : 40, Math.Max(1, _viewportScale));
             }
         }
     }

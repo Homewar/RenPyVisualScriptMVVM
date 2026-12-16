@@ -77,8 +77,8 @@ public sealed class StoryGraphModel
 
     internal static string FragmentFingerprint(string text) => ScriptDocument.ComputeHash(Encoding.UTF8.GetBytes(text));
 
-    private static readonly Regex PythonBlock = new(
-        @"^(?:init(?:\s+[+-]?\d+)?\s+)?python(?:\s+early)?(?:\s+hide)?(?:\s+in\s+[\w.]+)?\s*:$");
+    private static bool CanUsePythonSource(StructureLinkItem link) =>
+        link.TransferKind is "jump" or "call" && link.Kind != "fallthrough" && link.ScreenName is null;
 
     internal static StoryGraphModel Create(ProjectStructureSnapshot snapshot, GraphViewState layout,
         Dictionary<Guid, GraphNodePosition> restoredPositions, StoryGraphModel? previous = null)
@@ -87,11 +87,16 @@ public sealed class StoryGraphModel
         var nodes = new List<StoryGraphNode>();
         var transitions = new List<StoryTransition>();
         var documents = snapshot.Documents.Where(document => document.IsStoryFile).ToDictionary(document => document.Path);
+        var explicitPythonIds = documents.Values.Where(document => document.Text.Contains(ScriptDocument.GraphPythonMarker, StringComparison.Ordinal))
+            .SelectMany(document => document.Statements.Select(document.GetGraphPythonId))
+            .OfType<Guid>().ToLookup(id => id);
         var labelsByPath = snapshot.Labels.ToLookup(label => label.FilePath);
         var labelNames = snapshot.Labels.ToLookup(label => label.Name);
         var regions = layout.Regions.ToLookup(region => region.Path);
         var positions = layout.NodePositions.Where(position => position.ConnectorKey is null)
             .ToLookup(position => (position.SourcePath, position.NodeTitle));
+        var transferLinesByFile = snapshot.Links.Where(CanUsePythonSource)
+            .ToLookup(link => link.FileName, link => link.TransferLine, StringComparer.Ordinal);
         var pythonPositions = layout.NodePositions.Where(position =>
                 position.ConnectorKey?.StartsWith("python:", StringComparison.Ordinal) == true)
             .ToLookup(position => position.NodeId);
@@ -154,28 +159,37 @@ public sealed class StoryGraphModel
             var statements = file.Document?.Statements ?? [];
             foreach (var statement in statements)
                 statementEnds[(path, statement.Line)] = statement.EndLine;
+            var transferLines = transferLinesByFile[path].ToHashSet();
+            if (transferLines.Count == 0 && file.Document?.Text.Contains(ScriptDocument.GraphPythonMarker, StringComparison.Ordinal) != true)
+                continue;
+
             StoryGraphNode? owner = null;
-            bool inInit = false;
-            var fragments = new List<(Guid Id, StoryGraphNode? Owner, SourceFragment Source, int First, int Last, string Text)>();
+            var fragments = new List<(Guid Id, StoryGraphNode? Owner, SourceFragment Source, int[] Transfers, string Text, bool Explicit)>();
             for (int i = 0; i < statements.Count; i++)
             {
                 var statement = statements[i];
-                if (statement.Indent == 0)
-                {
-                    owner = labelsAt.GetValueOrDefault(statement.Line);
-                    inInit = Regex.IsMatch(statement.Code, @"^init(?:\s+[+-]?\d+)?\s*:$");
-                }
-                if (owner is null && !inInit && statement.Indent > 0)
+                if (labelsAt.TryGetValue(statement.Line, out var label))
+                    owner = label;
+                if (owner is not null && statement.Line > owner.Source.LastLine)
+                    owner = null;
+                var explicitId = file.Document?.GetGraphPythonId(statement);
+                var isExplicit = explicitId is { } marked && explicitPythonIds[marked].Count() == 1;
+                if (owner is null && !isExplicit)
                     continue;
-                var block = PythonBlock.IsMatch(statement.Code);
+                var block = ScriptDocument.IsPythonBlock(statement);
                 if (!block && !statement.Code.StartsWith('$'))
                     continue;
                 var end = i;
                 while (block && end + 1 < statements.Count && statements[end + 1].Indent > statement.Indent)
                     end++;
-                var id = NextId(owner?.Id ?? fileId, block ? "python:block" : "python:line");
-                var fragment = new SourceFragment(file, statement.Line, statements[end].EndLine);
-                fragments.Add((id, owner, fragment, i, end, Text(fragment)));
+                var id = isExplicit ? explicitId!.Value : NextId(owner!.Id, block ? "python:block" : "python:line");
+                var transfers = statements.Skip(i).Take(end - i + 1).Where(item =>
+                    transferLines.Contains(item.Line) && RenPyStructureReader.IsPythonTransfer(item)).Select(item => item.Line).ToArray();
+                if (transfers.Length > 0 || isExplicit)
+                {
+                    var fragment = new SourceFragment(file, statement.Line, statements[end].EndLine);
+                    fragments.Add((id, owner, fragment, transfers, Text(fragment), isExplicit));
+                }
                 i = end;
             }
             var signatures = fragments.ToLookup(fragment => (fragment.Owner?.Id, fragment.Text));
@@ -190,7 +204,9 @@ public sealed class StoryGraphModel
                 var candidates = savedFragments[(path, fingerprint)].ToArray();
                 var exact = candidates.FirstOrDefault(position => position.SourceRevision == file.Document?.Hash &&
                     position.SourceLine == fragment.Source.FirstLine);
-                if (exact is { NodeId: var savedId } && savedId != Guid.Empty)
+                if (fragment.Explicit)
+                    id = fragment.Id;
+                else if (exact is { NodeId: var savedId } && savedId != Guid.Empty)
                     id = savedId;
                 else if (matches is { Length: 1 } && signatures[signature].Count() == 1)
                     id = matches[0].Id;
@@ -211,8 +227,8 @@ public sealed class StoryGraphModel
                 var section = bySection.GetValueOrDefault(position?.SectionId ?? Guid.Empty) ?? fragment.Owner?.Section ?? fileSections[0];
                 var python = new StoryGraphNode(id, StoryNodeKind.Python, section, fragment.Source, null, fragment.Owner);
                 nodes.Add(python);
-                for (var index = fragment.First; index <= fragment.Last; index++)
-                    pythonAt[(path, statements[index].Line)] = python;
+                foreach (var line in fragment.Transfers)
+                    pythonAt[(path, line)] = python;
             }
         }
 
@@ -224,7 +240,8 @@ public sealed class StoryGraphModel
                 node.Source.FirstLine <= link.Line && node.Source.LastLine >= link.Line);
             if (source is null)
                 continue;
-            source = pythonAt.GetValueOrDefault((link.FileName, link.TransferLine)) ?? source;
+            if (CanUsePythonSource(link))
+                source = pythonAt.GetValueOrDefault((link.FileName, link.TransferLine)) ?? source;
             var targets = byName[link.Target].Take(2).ToArray();
             var variant = link.Kind == "menu" || link.MenuName != null ? link.Description : link.ScreenName;
             var id = NextId(source.Id, $"edge:{link.Kind}\0{link.TransferKind}\0{link.MenuName}\0{variant}");

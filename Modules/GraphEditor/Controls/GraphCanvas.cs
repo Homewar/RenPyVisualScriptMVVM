@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -39,9 +40,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
         private bool _isPanning;
         private Point _panStartPoint;
         private Point _panStartOffset;
-        private Node? _lineStartNode;
-        private ConnectorPosition? _lineStartConnector;
-        private Vector _linePortOffset;
+        private Node? _lineStartNode => _wirePort?.Node;
         private Path? _tempLine;
         private Node? _selectedNode;
         private GraphNote? _selectedNote;
@@ -127,9 +126,11 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             };
             AddHandler(PointerPressedEvent, OnPanPressed, RoutingStrategies.Tunnel);
             PointerPressed += OnPointerPressed;
+            ContextRequested += OnGraphContextRequested;
             PointerMoved += OnPointerMoved;
             PointerExited += (_, _) =>
             {
+                _clipboardPointer = null;
                 if (_dragRegion is null)
                     ClearRegionCursor();
             };
@@ -145,6 +146,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 _viewportRenderTimer?.Stop();
                 StopGeometryAnimation();
                 CancelPointerInteraction();
+                CloseContextMenu();
                 _spaceHeld = false;
                 _isViewportNavigating = false;
             };
@@ -226,7 +228,17 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
         {
             _viewportScreenRect = new Rect(0, 0, Bounds.Width > 0 ? Bounds.Width : 1280,
                 Bounds.Height > 0 ? Bounds.Height : 720);
-            Children.Clear();
+            if (_renameTextBox is { } previousRename)
+                previousRename.LostFocus -= OnRenameTextBoxLostFocus;
+            if (_noteTextBox is { } editor && Children.Contains(editor))
+            {
+                // Keep the focused editor attached across canvas redraws, including its selection and IME.
+                for (var i = Children.Count - 1; i >= 0; i--)
+                    if (Children[i] != editor)
+                        Children.RemoveAt(i);
+            }
+            else
+                Children.Clear();
             if (ShowGrid)
             {
                 _gridBackdrop ??= new GridBackdrop(this) { IsHitTestVisible = false };
@@ -242,11 +254,13 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             DrawPlanningGroups();
             DrawUnresolvedRoutes();
             DrawEdges();
+            DrawManualRoutePreview();
             DrawSectionPorts();
             DrawTempLine();
             DrawNotes();
             DrawNodes();
             DrawGeometryPreview();
+            DrawSmartGuides();
             DrawManualRouteControls();
             DrawMarquee();
             OverviewChanged?.Invoke();
@@ -368,7 +382,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
         {
             foreach (var note in Notes)
             {
-                if (!IsPlanningNoteShown(note) || !IsNoteVisible(note))
+                if (!IsPlanningNoteShown(note) || (_editingNote != note && !IsNoteVisible(note)))
                 {
                     continue;
                 }
@@ -389,7 +403,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             var focus = _selectedNodes.Count > 0 || _selectedEdge is not null || IsRouteHighlightActive;
             var margin = ExpandRect(_viewportScreenRect, 12);
             var view = new Rect(ToWorld(margin.TopLeft), ToWorld(margin.BottomRight));
-            var visible = _drawnEdges.Where(pair => IsRouteVisible(pair.Value, view));
+            var visible = _drawnEdges.Where(pair => pair.Key != _routeDrag?.Edge && IsRouteVisible(pair.Value, view));
             foreach (var (edge, route) in visible.OrderBy(pair => IsRouteSelected(pair.Key) ? 2 :
                          _walkTrail.Contains(pair.Key) || IsEdgeIncidentToSelection(pair.Key) ? 1 : 0))
             {
@@ -398,7 +412,8 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 var selected = IsRouteSelected(edge);
                 var touchesSelection = IsEdgeIncidentToSelection(edge);
                 var onRoute = IsRouteHighlightActive && IsNodeInHighlightedRoute(edge.Start) && IsNodeInHighlightedRoute(edge.End);
-                var dimmed = focus && !selected && !touchesSelection && !onRoute;
+                var dimmed = !selected && (_dimEdgesOutsideAnalysis ? IsEdgeOutsideAnalysis(edge) :
+                    focus && !touchesSelection && !onRoute);
                 var walked = _walkTrail.Contains(edge);
                 var brush = selected || walked ? SelectedEdgeBrush : _routeCache.HasConflict(edge) ? RouteWarning :
                     dimmed ? DimmedEdgeBrush : GetEdgeBrush(edge);
@@ -484,23 +499,41 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             }
         }
 
+        private IBrush GraphBrush(string key, IBrush fallback) =>
+            this.TryFindResource(key, out var value) && value is IBrush brush ? brush : fallback;
+
         private void DrawNote(GraphNote note)
         {
             var screenCenter = ToScreen(GetNoteCenter(note));
-            var noteWidth = note.Width * _viewportScale;
-            var noteHeight = note.Height * _viewportScale;
+            var editing = _editingNote == note;
+            var scale = editing ? Math.Max(1, _viewportScale) : _viewportScale;
+            var noteWidth = note.Width * scale;
+            var noteHeight = DisplayNoteHeight(note) * scale;
             var noteLeft = screenCenter.X - noteWidth / 2;
             var noteTop = screenCenter.Y - noteHeight / 2;
+            if (editing)
+            {
+                noteWidth = Math.Min(noteWidth, Math.Max(100, Bounds.Width - 16));
+                noteHeight = Math.Min(noteHeight, Math.Max(90, Bounds.Height - 96));
+                noteLeft = Math.Clamp(noteLeft, 8, Math.Max(8, Bounds.Width - noteWidth - 8));
+                noteTop = Math.Clamp(noteTop, 44, Math.Max(44, Bounds.Height - noteHeight - 48));
+            }
+            if (NoteAnchor(note) is { } anchor)
+                Children.Add(new Line { StartPoint = ToScreen(anchor), EndPoint = screenCenter,
+                    Stroke = PlanningOutline, StrokeThickness = 1, IsHitTestVisible = false });
 
-            var noteBody = new Rectangle
+            var accent = Color.TryParse(note.Color ?? "", out var color) ? new SolidColorBrush(color)
+                : GraphBrush("WorkbenchWarning", Brushes.Goldenrod);
+            var selected = note == _selectedNote || editing;
+            var noteBody = new Border
             {
                 Width = noteWidth,
                 Height = noteHeight,
-                Fill = new SolidColorBrush(Color.TryParse(note.Color ?? "", out var color) ? color : Color.Parse("#F3D36B")),
-                Stroke = note == _selectedNote ? Brushes.White : new SolidColorBrush(Color.Parse("#8F6A00")),
-                StrokeThickness = note == _selectedNote ? 2 : 1,
-                RadiusX = 8 * _viewportScale,
-                RadiusY = 8 * _viewportScale,
+                Background = GraphBrush("WorkbenchPanel", NodeSurface),
+                BorderBrush = selected ? accent : GraphBrush("WorkbenchBorder", NodeOutline),
+                BorderThickness = new Thickness(selected ? 1.5 : 1),
+                CornerRadius = new CornerRadius(6 * scale),
+                ZIndex = editing ? 10 : 0,
                 IsHitTestVisible = false
             };
 
@@ -508,29 +541,47 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             SetLeft(noteBody, noteLeft);
             SetTop(noteBody, noteTop);
 
-            if (_editingNote == note)
+            var heading = note.Kind switch
             {
-                var textBox = CreateNoteTextBox(note, noteLeft, noteTop, noteWidth, noteHeight);
-                Children.Add(textBox);
-                _noteTextBox = textBox;
+                "draft" => "Черновик сцены",
+                "comment" => NoteHeading(note).TrimEnd(),
+                _ => "Заметка"
+            };
+            Place(new Ellipse { Width = 7 * scale, Height = 7 * scale, Fill = accent,
+                IsHitTestVisible = false, ZIndex = noteBody.ZIndex }, noteLeft + 12 * scale, noteTop + 12 * scale);
+            Place(new TextBlock
+            {
+                Text = note.Collapsed ? note.Text.Split('\n', 2)[0] : heading,
+                Foreground = accent, FontWeight = FontWeight.SemiBold, FontSize = 12 * scale,
+                Width = Math.Max(1, noteWidth - 36 * scale), TextTrimming = TextTrimming.CharacterEllipsis,
+                IsHitTestVisible = false, ZIndex = noteBody.ZIndex
+            }, noteLeft + 25 * scale, noteTop + 7 * scale);
+            if (note.Collapsed)
+                return;
+            var bodyTop = noteTop + 30 * scale;
+            if (editing)
+            {
+                ShowNoteEditor(note, noteLeft + 10 * scale, bodyTop, noteWidth - 20 * scale, noteHeight - 38 * scale, scale);
                 return;
             }
 
             var textBlock = new TextBlock
             {
-                Text = NoteHeading(note) + note.Text,
-                MaxHeight = Math.Max(1, noteHeight - 16 * _viewportScale),
+                Text = note.Text,
+                MaxHeight = Math.Max(1, noteHeight - 38 * scale),
                 ClipToBounds = true,
-                Width = Math.Max(60, noteWidth - 16 * _viewportScale),
+                Width = Math.Max(1, noteWidth - 24 * scale),
                 FontSize = 13 * _viewportScale,
+                FontWeight = note.Emphasized ? FontWeight.Bold : FontWeight.Normal,
                 TextWrapping = TextWrapping.Wrap,
-                Foreground = Brushes.Black,
+                Foreground = GraphBrush("WorkbenchText", Brushes.WhiteSmoke),
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 IsHitTestVisible = false
             };
 
             Children.Add(textBlock);
-            SetLeft(textBlock, noteLeft + 8 * _viewportScale);
-            SetTop(textBlock, noteTop + 8 * _viewportScale);
+            SetLeft(textBlock, noteLeft + 12 * scale);
+            SetTop(textBlock, bodyTop);
         }
 
         private static readonly IBrush NodeSurface = Brush.Parse("#282D35");
@@ -575,7 +626,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             {
                 var title = new TextBlock
                 {
-                    Text = node.IsPython ? "Python" : $"Label · {(node.IsPositionLocked ? "🔒 " : "")}{node.Title}",
+                    Text = $"{(IsFixedForArrangement(node) ? "🔒 " : "")}{(node.IsPython ? "Python" : $"Метка · {node.Title}")}",
                     Width = Math.Max(1, width - (warning is null ? 28 : 45) * _viewportScale),
                     FontSize = Math.Max(9, 14 * _viewportScale), FontWeight = FontWeight.SemiBold,
                     TextTrimming = TextTrimming.CharacterEllipsis, Foreground = node.IsPython ? PythonNodeTitle : Brushes.White
@@ -646,9 +697,9 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                     {
                         Text = caption, Width = Math.Max(1, available), FontSize = 11 * scale,
                         Foreground = brush, TextTrimming = TextTrimming.CharacterEllipsis,
-                        TextAlignment = TextAlignment.Right, IsHitTestVisible = false
+                        TextAlignment = port.Right ? TextAlignment.Right : TextAlignment.Left, IsHitTestVisible = false
                     };
-                    Place(label, center.X - available - 9 * scale, center.Y - 7 * scale);
+                    Place(label, port.Right ? center.X - available - 9 * scale : center.X + 9 * scale, center.Y - 7 * scale);
                 }
 
                 if (_isViewportNavigating)
@@ -657,13 +708,12 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 var hit = new Rectangle
                 {
                     Width = hitBounds.Width * scale, Height = hitBounds.Height * scale, Fill = Brushes.Transparent,
-                    DataContext = (node, port.Incoming ? ConnectorPosition.Left : ConnectorPosition.Right,
-                        (Vector)(port.Center - node.Position))
+                    DataContext = port
                 };
-                if (node.IsLabel)
+                if (!node.IsPython)
                     hit.PointerPressed += OnConnectorPressed;
                 var tooltip = port.Edge is { } wired
-                    ? GetTransitionCaption(wired)
+                    ? (port.Incoming ? "Вход · " : "Выход · ") + GetTransitionCaption(wired)
                     : port.Link is { } link ? link.Description
                     : port.Incoming ? "Свободный вход" : "Свободный выход";
                 ToolTip.SetTip(hit, tooltip);
@@ -730,7 +780,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 IsHitTestVisible = false,
                 Child = new TextBlock
                 {
-                    Text = "READ ONLY",
+                    Text = "Только чтение",
                     FontSize = 8 * _viewportScale,
                     FontWeight = FontWeight.Bold,
                     Foreground = borderBrush,
@@ -752,7 +802,8 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             SetTop(rect, nodeTop);
             SetLeft(textBlock, nodeLeft + 6 * _viewportScale);
             SetTop(textBlock, nodeTop + 7 * _viewportScale);
-            SetLeft(badge, nodeLeft + (nodeWidth - 64 * _viewportScale) / 2);
+            badge.Measure(Size.Infinity);
+            SetLeft(badge, nodeLeft + (nodeWidth - badge.DesiredSize.Width) / 2);
             SetTop(badge, nodeTop + nodeHeight - 16 * _viewportScale);
         }
 
@@ -963,8 +1014,10 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             var width = 64 * _viewportScale;
             var height = 28 * _viewportScale;
 
-            var end = ToScreen(_portLayout[node].First(port => port.Incoming).Center);
-            var startCenter = new Point(end.X - gap - width / 2, end.Y);
+            var input = _portLayout[node].First(port => port.Incoming);
+            var end = ToScreen(input.Center);
+            var side = input.Right ? 1 : -1;
+            var startCenter = new Point(end.X + side * (gap + width / 2), end.Y);
             var startRect = new Rectangle
             {
                 Width = width,
@@ -989,7 +1042,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             var connectorPath = CreateRoundedPath(
                 new List<Point>
                 {
-                    new Point(startCenter.X + width / 2, startCenter.Y),
+                    new Point(startCenter.X - side * width / 2, startCenter.Y),
                     end,
                 },
                 8 * _viewportScale,
@@ -1016,18 +1069,15 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             }
 
             var currentPoint = e.GetCurrentPoint(this);
-            if (currentPoint.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed &&
+            if (currentPoint.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
                 e.KeyModifiers.HasFlag(KeyModifiers.Shift))
                 return;
             Focus();
             if (HitTestEdge(ToWorld(currentPoint.Position), out var closest))
                 edge = closest!;
-            if (currentPoint.Properties.IsRightButtonPressed)
-            {
-                SelectRouteEdge(edge, toggle: false, context: true);
-                ShowEdgeContextMenu(edge, ToWorld(currentPoint.Position));
-            }
-            else if (currentPoint.Properties.IsLeftButtonPressed)
+            if (e.ClickCount == 2 && e.KeyModifiers == KeyModifiers.None)
+                OpenTransitionProperties(edge);
+            else
                 SelectRouteEdge(edge, toggle: e.KeyModifiers.HasFlag(KeyModifiers.Control));
 
             e.Handled = true;
@@ -1038,15 +1088,12 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             return node is { IsLabel: false };
         }
 
-        private static bool IsReadOnlyEdge(Edge? edge)
-        {
-            return edge is not null && (IsDerivedNode(edge.DisplayStart) || IsDerivedNode(edge.End) || edge.Start.CopySource is not null);
-        }
-
         private void RemoveEdge(Edge edge)
         {
-            if (IsReadOnlyEdge(edge))
+            if (edge.SourceLink is not null || !edge.Start.IsGeneratedManually)
             {
+                if (CanEditEdgeSource(edge))
+                    DetachRequested?.Invoke(edge);
                 return;
             }
 
@@ -1064,6 +1111,8 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
 
         private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
         {
+            if (_noteTextBox is { } editor && editor.Bounds.Contains(e.GetPosition(this)))
+                return;
             if (_gesturePointer is not null)
                 return;
             var screen = e.GetPosition(this);
@@ -1074,16 +1123,16 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 StopGeometryAnimation();
                 RenderFrame();
             }
-            if (kind == PointerUpdateKind.RightButtonPressed)
-            {
-                Focus();
-                HandleRightClick(point);
-                return;
-            }
             if (kind != PointerUpdateKind.LeftButtonPressed)
                 return;
 
             Focus();
+            if (_wirePort is not null)
+            {
+                CompleteWire(point);
+                e.Handled = true;
+                return;
+            }
             if (SectionTool)
             {
                 _sectionDrawStart = point;
@@ -1095,7 +1144,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             var hasNode = HitTestNode(point, out var node);
             var hasNote = HitTestNote(point, out var note);
             if (mode == SelectionMode.Replace && e.ClickCount == 2 && !hasNode && !hasNote &&
-                RegionAt(point) is { } section && point.Y <= section.Y + 25)
+                RegionAt(point) is { } section && point.Y <= section.Y + 25 && ResizeCornerAt(section, point) is null)
             {
                 ToggleSection(section);
                 e.Handled = true;
@@ -1112,16 +1161,19 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             {
                 if (node is not null)
                 {
-                    if (!IsDerivedNode(node) && point.Y <= node.UpPoint.Y + 29)
-                        BeginInlineRename(node);
-                    else
-                        NavigateToNodeDeclaration(node);
+                    NavigateToNodeDeclaration(node);
                     e.Handled = true;
                     return;
                 }
                 if (note is not null)
                 {
                     BeginNoteEdit(note);
+                    e.Handled = true;
+                    return;
+                }
+                if (HitTestEdge(point, out var edge) && edge is not null)
+                {
+                    OpenTransitionProperties(edge);
                     e.Handled = true;
                     return;
                 }
@@ -1261,10 +1313,25 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             }
         }
 
+        private void OnGraphContextRequested(object? sender, ContextRequestedEventArgs e)
+        {
+            if (_gesturePointer is not null || _renamingNode is not null || _editingNote is not null ||
+                IsGraphMenuSource(e.Source))
+                return;
+            if (e.TryGetPosition(this, out var point))
+                HandleRightClick(ToWorld(point));
+            else if (_selectedEdge is { } edge && _drawnEdges.TryGetValue(edge, out var path))
+                ShowEdgeContextMenu(edge, path[path.Length / 2]);
+            else if (_selectedNode is { } node)
+                ShowNodeContextMenu(node);
+            else
+                return;
+            e.Handled = true;
+        }
+
         private void CancelLineDrawing()
         {
-            _lineStartNode = null;
-            _lineStartConnector = null;
+            _wirePort = null;
             _tempLine = null;
             RebuildChildren();
         }
@@ -1273,9 +1340,10 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
         {
             if (IsDerivedNode(node))
             {
-                _activeContextMenu = new ContextMenu { ItemsSource = new[] { BuildTransitionsMenu(node) }, Placement = PlacementMode.Pointer };
-                _activeContextMenu.Closed += (_, _) => _activeContextMenu = null;
-                _activeContextMenu.Open(this);
+                var options = new List<MenuItem> { BuildTransitionsMenu(node) };
+                if (node.IsPython)
+                    options.Add(BuildDeleteNodesItem([node], bypass: false));
+                OpenGraphContextMenu(new ContextMenu { ItemsSource = options });
                 return;
             }
 
@@ -1368,21 +1436,25 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 RebuildChildren();
             };
 
-            _activeContextMenu = new ContextMenu
+            OpenGraphContextMenu(new ContextMenu
             {
                 ItemsSource = new[] { BuildTransitionsMenu(node), BuildVisibilityMenu(node), BuildMoveMenu(targetNodes),
                     BuildSectionCreationMenu(targetNodes),
                     BuildChapterMembershipMenu(targetNodes),
-                    comment, runFromHereMenuItem, renameMenuItem, endBranchMenuItem, assignRouteMenuItem, removeFromRouteMenuItem },
+                    comment, runFromHereMenuItem, renameMenuItem, endBranchMenuItem, assignRouteMenuItem, removeFromRouteMenuItem,
+                    BuildDeleteNodesItem(targetNodes.ToArray(), bypass: false), BuildDeleteNodesItem(targetNodes.ToArray(), bypass: true) },
                 Placement = PlacementMode.Pointer
-            };
-            _activeContextMenu.Closed += (_, _) => _activeContextMenu = null;
-            _activeContextMenu.Open(this);
+            });
         }
 
         private void ShowEdgeContextMenu(Edge edge, Point point)
         {
             var items = new List<MenuItem> { BuildManualRouteMenu(edge, point) };
+            if (CanAnnotateTransition(edge))
+                items.Add(AnnotationAction("Добавить комментарий", () => AddAttachedNote(null, TransitionKey(edge), point)));
+            var properties = new MenuItem { Header = "Свойства перехода" };
+            properties.Click += (_, _) => { CloseContextMenu(); OpenTransitionProperties(edge); };
+            items.Insert(0, properties);
             var menuItem = new MenuItem
             {
                 Header = "Удалить связь"
@@ -1393,16 +1465,17 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 RemoveEdge(edge);
             };
 
-            if (!IsReadOnlyEdge(edge))
+            if (CanEditEdgeSource(edge) || edge.Start.IsGeneratedManually)
                 items.Add(menuItem);
-            if (CanRedirectEdge(edge))
+            if (CanEditEdgeSource(edge))
             {
                 var insert = new MenuItem { Header = "Вставить метку в переход" };
                 insert.Click += (_, _) =>
                 {
                     CloseContextMenu();
-                    InsertLabelIntoEdge(edge);
+                    InsertRequested?.Invoke(edge);
                 };
+                insert.IsEnabled = edge.SourceLink is { Kind: "jump", IsComputedTarget: false };
                 var redirect = new MenuItem { Header = "Перенаправить к метке…" };
                 redirect.Click += (_, _) =>
                 {
@@ -1411,66 +1484,14 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 };
                 items.InsertRange(0, new[] { redirect, insert });
             }
-            _activeContextMenu = new ContextMenu
+            OpenGraphContextMenu(new ContextMenu
             {
                 ItemsSource = items,
                 Placement = PlacementMode.Pointer
-            };
-            _activeContextMenu.Closed += (_, _) => _activeContextMenu = null;
-            _activeContextMenu.Open(this);
+            });
         }
 
         public event Action<Edge>? EdgeRetargetRequested;
-
-        public bool RetargetEdge(Edge edge, Node target)
-        {
-            if (!Edges.Contains(edge) || !Nodes.Contains(target) || IsDerivedNode(target) ||
-                target == edge.End || !CanRedirectEdge(edge))
-                return false;
-            BeginRegionEdit();
-            var replacement = new Edge(edge.Start, target) { SourceLink = edge.SourceLink };
-            MoveTransitionComment(edge, replacement);
-            MoveManualRoute(edge, replacement);
-            Edges[Edges.IndexOf(edge)] = replacement;
-            SelectedEdge = replacement;
-            NotifyGraphChanged();
-            return true;
-        }
-
-        private bool CanRedirectEdge(Edge edge) =>
-            !IsReadOnlyEdge(edge) && Edges.Count(item => item.Start == edge.Start) == 1 &&
-            (edge.Start.IsGeneratedManually || edge.SourceLink?.Kind == "jump" &&
-                edge.Start.SourceDocumentId == edge.Start.TargetDocumentId) &&
-            Regions.Any(region => region.DocumentId == edge.Start.TargetDocumentId && !region.Hidden && !region.Missing);
-
-        private void InsertLabelIntoEdge(Edge edge)
-        {
-            if (!Edges.Contains(edge) || !CanRedirectEdge(edge))
-                return;
-            var node = new Node
-            {
-                Title = NextLabelName(),
-                X = (edge.Start.X + edge.End.X) / 2,
-                Y = (edge.Start.Y + edge.End.Y) / 2,
-                TargetDocumentId = edge.Start.TargetDocumentId,
-                SectionId = edge.Start.SectionId,
-                IsGeneratedManually = true
-            };
-            while (Nodes.Any(other => GetNodeRect(other).Inflate(12).Intersects(GetNodeRect(node))))
-                node.Y += node.Size.Height + 24;
-
-            BeginRegionEdit();
-            Nodes.Add(node);
-            AddToCurrentChapter([node]);
-            var replacement = new Edge(edge.Start, node) { SourceLink = edge.SourceLink };
-            MoveTransitionComment(edge, replacement);
-            Edges.Remove(edge);
-            Edges.Add(replacement);
-            Edges.Add(new Edge(node, edge.End));
-            FitFileFrames(reset: false);
-            SelectedNode = node;
-            NotifyGraphChanged();
-        }
 
         private void ShowNoteContextMenu(GraphNote note)
         {
@@ -1501,72 +1522,71 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
 
             var openGroup = new MenuItem { Header = "Открыть группу" };
             openGroup.Click += (_, _) => EnterChapter(note.GroupId);
-            var items = note.Kind == "group" ? new[] { openGroup, editMenuItem, deleteMenuItem }
-                : new[] { editMenuItem, BuildNoteColorMenu(note), BuildNoteSizeMenu(note), deleteMenuItem };
-            _activeContextMenu = new ContextMenu
+            var items = new List<MenuItem> { editMenuItem, BuildNoteColorMenu(note), BuildNoteSizeMenu(note),
+                AnnotationAction(note.Emphasized ? "Обычный текст" : "Полужирный текст",
+                    () => ChangeAnnotation(() => note.Emphasized = !note.Emphasized)),
+                AnnotationAction(note.Collapsed ? "Развернуть" : "Свернуть",
+                    () => ChangeAnnotation(() => note.Collapsed = !note.Collapsed)),
+                AnnotationAction("Дублировать", () => ChangeAnnotation(() =>
+                {
+                    var copy = note.Copy();
+                    copy.GroupId = Guid.NewGuid();
+                    copy.X += 28;
+                    copy.Y += 28;
+                    Notes.Add(copy);
+                })), deleteMenuItem };
+            if (note.Kind == "group")
+            {
+                items.Insert(0, openGroup);
+                items.Insert(1, AnnotationAction("Редактировать описание", () => BeginNoteEdit(note, description: true)));
+                items.Add(BuildDeleteNodesItem(FindChapterCards(note), bypass: false));
+            }
+            OpenGraphContextMenu(new ContextMenu
             {
                 ItemsSource = items,
                 Placement = PlacementMode.Pointer
+            });
+        }
+
+        private bool IsGraphMenuSource(object? source) =>
+            source is ILogical logical && _activeContextMenu is { } menu &&
+            logical.GetSelfAndLogicalAncestors().Contains(menu);
+
+        private void OpenGraphContextMenu(ContextMenu menu)
+        {
+            CloseContextMenu();
+            if (TopLevel.GetTopLevel(this) is not { } root)
+                return;
+            _activeContextMenu = menu;
+            root.AddHandler(PointerPressedEvent, DismissOutside, RoutingStrategies.Tunnel, handledEventsToo: true);
+            menu.AddHandler(KeyDownEvent, DismissOnEscape, RoutingStrategies.Tunnel);
+            menu.Closed += (_, _) =>
+            {
+                root.RemoveHandler(PointerPressedEvent, DismissOutside);
+                menu.RemoveHandler(KeyDownEvent, DismissOnEscape);
+                if (_activeContextMenu == menu)
+                    _activeContextMenu = null;
             };
-            _activeContextMenu.Closed += (_, _) => _activeContextMenu = null;
-            _activeContextMenu.Open(this);
+            menu.Open(this);
+
+            void DismissOutside(object? sender, PointerPressedEventArgs args)
+            {
+                if (!IsGraphMenuSource(args.Source))
+                    menu.Close();
+            }
+
+            void DismissOnEscape(object? sender, KeyEventArgs args)
+            {
+                if (args.Key != Key.Escape)
+                    return;
+                menu.Close();
+                args.Handled = true;
+            }
         }
 
         private void CloseContextMenu()
         {
-            if (_activeContextMenu != null)
-            {
-                _activeContextMenu.Close();
-                _activeContextMenu = null;
-            }
-        }
-
-        private string NextLabelName()
-        {
-            var names = Nodes.SelectMany(node => new[] { node.Title, node.OriginalName })
-                .ToHashSet(StringComparer.Ordinal);
-            var index = Nodes.Count + 1;
-            while (names.Contains($"N{index}"))
-                index++;
-            return $"N{index}";
-        }
-
-        private void AddNewNode(Point point)
-        {
-            EndInlineRename(commitChanges: true);
-            var title = NextLabelName();
-            var parent = RegionAt(point);
-            if (parent is null || parent.Missing)
-                parent = Regions.Where(region => !region.Hidden && !region.Missing && IsStoryRegionShown(region))
-                    .MinBy(region => Distance(RegionBounds(region).Center, point));
-            if (parent is null)
-            {
-                GeometryRejected?.Invoke("Сначала создайте или откройте файловую область.");
-                return;
-            }
-            if (!RegionBounds(parent).Contains(point))
-                point = RegionBounds(parent).Center;
-            var node = new Node
-            {
-                X = point.X,
-                Y = point.Y,
-                Title = title,
-                TargetDocumentId = parent.DocumentId,
-                SectionId = parent.SectionId,
-                IsGeneratedManually = true,
-                BodyLines = new List<string> { $"    \"TODO: {title}\"" }
-            };
-            var plan = PlanPlacement(new() { [node] = node.Bounds }, StoryGeometry.Axis.From(new Vector(0, 1)),
-                push: false, out var error);
-            if (plan is null)
-            {
-                CommitGeometry(null, error);
-                return;
-            }
-            BeginRegionEdit();
-            Nodes.Add(node);
-            AddToCurrentChapter([node]);
-            CommitGeometry(plan, null);
+            _activeContextMenu?.Close();
         }
 
         public void ResetGraphInteraction() => ResetGraphInteraction(preserveRoutingCache: false);
@@ -1633,136 +1653,19 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
         private Rect GetNoteRect(GraphNote note)
         {
             var center = GetNoteCenter(note);
+            var height = DisplayNoteHeight(note);
             return new Rect(
                 center.X - note.Width / 2,
-                center.Y - note.Height / 2,
+                center.Y - height / 2,
                 note.Width,
-                note.Height);
+                height);
         }
 
-
-        private void OnConnectorPressed(object? sender, PointerPressedEventArgs e)
-        {
-            if (sender is not Rectangle ellipse)
-                return;
-
-            if (ellipse.DataContext is not ValueTuple<Node, ConnectorPosition, Vector> tuple)
-                return;
-
-            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-                return;
-            if (GetSelectionMode(e.KeyModifiers) != SelectionMode.Replace)
-                return;
-
-            var (node, position, offset) = tuple;
-            if (IsDerivedNode(node))
-            {
-                e.Handled = true;
-                return;
-            }
-
-            Focus();
-            HandleConnectorClick(node, position, offset);
-            e.Handled = true;
-        }
-
-        private void HandleConnectorClick(Node node, ConnectorPosition position, Vector offset)
-        {
-            if (_lineStartNode == null)
-            {
-                if (node.CopySource is not null)
-                    return;
-                StartLineDrawing(node, position, offset);
-                return;
-            }
-
-            if (_lineStartNode == node && _lineStartConnector == position)
-            {
-                CancelLineDrawing();
-                return;
-            }
-
-            // Проверяем, не соединены ли уже эти узлы
-            if (AreNodesConnected(_lineStartNode, node))
-            {
-                CancelLineDrawing();
-                return;
-            }
-
-            CompleteLineDrawing(node, position);
-        }
-
-        private bool AreNodesConnected(Node node1, Node node2)
-        {
-            if (node1 == node2)
-            {
-                return Edges.Any(edge => edge.Start == node1 && edge.End == node2);
-            }
-
-            return Edges.Any(edge =>
-                (edge.Start == node1 && edge.End == node2) ||
-                (edge.Start == node2 && edge.End == node1));
-        }
-
-        private void HighlightExistingConnection(Node node1, Node node2)
-        {
-            var existingEdge = Edges.FirstOrDefault(edge =>
-                (edge.Start == node1 && edge.End == node2) ||
-                (edge.Start == node2 && edge.End == node1));
-
-            if (existingEdge != null)
-            {
-                // Временно меняем цвет существующего ребра
-                var edgePath = Children.OfType<Path>()
-                    .FirstOrDefault(p => p.DataContext == existingEdge);
-
-                if (edgePath != null)
-                {
-                    var originalStroke = edgePath.Stroke;
-                    edgePath.Stroke = Brushes.Red;
-
-                    // Возвращаем исходный цвет через 1 секунду
-                    DispatcherTimer.RunOnce(() =>
-                    {
-                        edgePath.Stroke = originalStroke;
-                    }, TimeSpan.FromSeconds(1));
-                }
-            }
-        }
-
-        private void StartLineDrawing(Node node, ConnectorPosition position, Vector offset)
-        {
-            _lineStartNode = node;
-            _lineStartConnector = position;
-
-            _linePortOffset = offset;
-            var startPoint = ToScreen(node.Position + offset);
-            _tempLine = CreateRoundedPath(new List<Point> { startPoint, startPoint }, 10, Brushes.Red, 2);
-
-            RebuildChildren();
-        }
-
-        private void CompleteLineDrawing(Node endNode, ConnectorPosition endConnector)
-        {
-            // Дополнительная проверка на случай, если состояние изменилось
-            if (AreNodesConnected(_lineStartNode!, endNode))
-            {
-                CancelLineDrawing();
-                return;
-            }
-
-            BeginRegionEdit();
-            var edge = new Edge(_lineStartNode!, endNode);
-            Edges.Add(edge);
-            _edgeConnectorMap[edge] = (_lineStartConnector!.Value, endConnector);
-            NotifyGraphChanged();
-
-            CancelLineDrawing();
-        }
 
         private void OnPointerMoved(object? sender, PointerEventArgs e)
         {
             var screen = e.GetPosition(this);
+            _clipboardPointer = screen;
             if (_gesturePointer is not null)
             {
                 if (e.Pointer != _gesturePointer)
@@ -1782,8 +1685,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             }
 
             UpdateRegionCursor(ToWorld(screen));
-            if (_lineStartNode is not null && _tempLine is not null && _lineStartConnector is not null)
-                UpdateTempLine(screen);
+            UpdateTempLine(screen);
         }
 
         private void DragNote(Point point)
@@ -1804,12 +1706,10 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
 
         private void UpdateTempLine(Point screenPoint)
         {
-            if (_lineStartNode is null || _lineStartConnector is null || _tempLine is null)
+            if (_wirePort is not { } port || _tempLine is null)
                 return;
-
-            var tempPoints = GetManhattanPointsToPoint(ToScreen(_lineStartNode.Position + _linePortOffset), screenPoint);
+            var tempPoints = GetManhattanPointsToPoint(ToScreen(port.Center), screenPoint);
             _tempLine.Data = CreateRoundedPathGeometry(tempPoints, 10);
-            RebuildChildren();
         }
 
         private void OnKeyDown(object? sender, KeyEventArgs e)
@@ -1835,6 +1735,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                         e.Handled = true;
                         return;
                     case Key.Escape:
+                        CloseContextMenu();
                         CancelPointerInteraction();
                         if (SectionTool)
                             FinishSectionDrawing(accept: false);
@@ -1877,21 +1778,15 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
 
             if (SelectedEdge != null)
             {
-                if (!IsReadOnlyEdge(SelectedEdge))
-                {
-                    RemoveEdge(SelectedEdge);
-                    e.Handled = true;
-                }
+                RemoveEdge(SelectedEdge);
+                e.Handled = true;
                 return;
             }
 
             if (SelectedNode != null)
             {
-                if (!IsDerivedNode(SelectedNode))
-                {
-                    RemoveSelectedNode();
-                    e.Handled = true;
-                }
+                RequestNodeDeletion(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+                e.Handled = true;
                 return;
             }
 
@@ -1904,47 +1799,6 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 RebuildChildren();
                 e.Handled = true;
             }
-        }
-
-        private void RemoveSelectedNode()
-        {
-            var nodesToRemove = _selectedNodes.Count > 0
-                ? _selectedNodes.ToList()
-                : SelectedNode is not null ? new List<Node> { SelectedNode } : new List<Node>();
-
-            nodesToRemove = nodesToRemove
-                .Where(node => !IsDerivedNode(node))
-                .ToList();
-
-            if (nodesToRemove.Count == 0)
-            {
-                return;
-            }
-
-            BeginRegionEdit();
-            DeletedScriptNodes.AddRange(nodesToRemove.Where(node => node.SourceFilePath is not null));
-            var labels = nodesToRemove.Select(node => node.NodeId).ToHashSet();
-            nodesToRemove.AddRange(Nodes.Where(node => node.SemanticNode?.EnclosingLabel is { } owner && labels.Contains(owner.Id)));
-            var edgesToRemove = Edges
-                .Where(edge => nodesToRemove.Contains(edge.Start) || nodesToRemove.Contains(edge.End))
-                .ToList();
-
-            foreach (var edge in edgesToRemove)
-            {
-                _manualEdgeRoutes.Remove(TransitionKey(edge));
-                Edges.Remove(edge);
-                _edgeConnectorMap.Remove(edge);
-            }
-
-            foreach (var node in nodesToRemove)
-            {
-                _loopNodesWithEndBranch.Remove(node);
-                Nodes.Remove(node);
-            }
-
-            RebuildRoutes();
-            ClearNodeSelection();
-            NotifyGraphChanged();
         }
 
         private void SelectSingleNode(Node node)
@@ -2021,6 +1875,14 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 return;
             }
             _gestureMoved |= Distance(_pointerScreen, _gestureOrigin) >= DragThreshold;
+            if (_wirePort is not null)
+            {
+                if (_gestureMoved)
+                    CompleteWire(ToWorld(_pointerScreen));
+                else
+                    StopTrackingPointer();
+                return;
+            }
             if (_marqueeStart is { } start)
             {
                 _marqueeStart = null;
@@ -2032,8 +1894,31 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 ApplyPointerDrag(_pointerScreen);
             if (_routeDrag is not null)
             {
-                StopTrackingPointer();
                 FinishManualRouteDrag();
+                StopTrackingPointer();
+                return;
+            }
+            if (_dragGroup is not null)
+            {
+                FinishPlanningGroup();
+                StopTrackingPointer();
+                return;
+            }
+            if (_gestureMoved && _dropSection is { } destination)
+            {
+                var selection = _draggedCards;
+                var plan = _geometryPreview;
+                var error = _geometryError;
+                _draggingNode = null;
+                ClearGeometryPreview();
+                StopTrackingPointer();
+                RebuildChildren();
+                if (plan is not null && MoveSectionNodesRequested is { } move)
+                    move(selection, destination, plan);
+                else if (plan is not null)
+                    ApplySectionPlacement(destination, WithSectionChildren(selection), plan: plan);
+                else if (error is not null)
+                    GeometryRejected?.Invoke(error);
                 return;
             }
             if (IsGeometryGesture)
@@ -2053,6 +1938,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
 
             _draggingNode = null;
             _dragRegion = null;
+            _resizeCorner = null;
             _draggingNote = null;
             StopTrackingPointer();
             RebuildChildren();
@@ -2063,6 +1949,8 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
 
         private void OnPointerWheelChanged(object? sender, PointerWheelEventArgs e)
         {
+            if (_noteTextBox is { } editor && editor.Bounds.Contains(e.GetPosition(this)))
+                return;
             if (e.Delta.Y == 0)
                 return;
             e.Handled = true;
@@ -2373,6 +2261,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
 
         private void BeginInlineRename(Node node)
         {
+            StopGeometryAnimation();
             _renamingNode = node;
             _renameText = node.Title;
             _renameValidationMessage = string.Empty;
@@ -2521,7 +2410,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                         Tags = node.Tags.ToArray()
                     })
                     .ToList(),
-                Notes = Notes.Select(note => note.Copy()).ToList()
+                Notes = Notes.Select(CaptureNote).ToList()
             };
             StoreCamera(state);
             return state;
@@ -2580,6 +2469,8 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 Kind = kind,
                 ParentGroupId = _activeGroupId,
                 Members = owner is null ? [] : [owner.NodeId],
+                FallbackX = owner?.X ?? 0,
+                FallbackY = owner?.Y ?? 0,
                 Text = kind == "draft" ? "Черновик сцены" : "Заметка"
             };
 
@@ -2605,50 +2496,71 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             return false;
         }
 
-        private void BeginNoteEdit(GraphNote note)
+        private void BeginNoteEdit(GraphNote note, bool description = false)
         {
+            if (note.Collapsed)
+                ChangeAnnotation(() => note.Collapsed = false);
+            _editingDescription = description;
             _editingNote = note;
-            _noteEditText = note.Text;
+            _noteEditText = description ? note.Description : note.Text;
             _selectedNote = note;
             RebuildChildren();
         }
 
-        private TextBox CreateNoteTextBox(GraphNote note, double noteLeft, double noteTop, double noteWidth, double noteHeight)
+        private void ShowNoteEditor(GraphNote note, double x, double y, double width, double height, double scale)
         {
-            var textBox = new TextBox
+            var textBox = _noteTextBox ?? new TextBox
             {
+                Classes = { "note-editor" },
                 Text = _noteEditText,
-                Width = Math.Max(80, noteWidth - 16 * _viewportScale),
-                Height = Math.Max(48, noteHeight - 16 * _viewportScale),
-                FontSize = 13 * _viewportScale,
+                ZIndex = 11,
+                FontWeight = note.Emphasized ? FontWeight.Bold : FontWeight.Normal,
                 AcceptsReturn = true,
                 TextWrapping = TextWrapping.Wrap,
-                Background = new SolidColorBrush(Color.Parse("#F3D36B")),
-                Foreground = Brushes.Black,
-                BorderBrush = new SolidColorBrush(Color.Parse("#8F6A00"))
+                Background = GraphBrush("WorkbenchPanel", NodeSurface),
+                Foreground = GraphBrush("WorkbenchText", Brushes.WhiteSmoke),
+                CaretBrush = GraphBrush("WorkbenchText", Brushes.WhiteSmoke),
+                SelectionBrush = GraphBrush("WorkbenchSelection", Brushes.SteelBlue),
+                SelectionForegroundBrush = Brushes.White,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(2, 0)
             };
-
-            textBox.TextChanged += (_, _) => _noteEditText = textBox.Text ?? string.Empty;
+            textBox.Width = Math.Max(80, width);
+            textBox.Height = Math.Max(40, height);
+            textBox.FontSize = 13 * scale;
+            SetLeft(textBox, Math.Clamp(x, 0, Math.Max(0, Bounds.Width - textBox.Width)));
+            SetTop(textBox, Math.Clamp(y, 0, Math.Max(0, Bounds.Height - textBox.Height)));
+            if (_noteTextBox != null)
+                return;
+            _noteTextBox = textBox;
+            ScrollViewer.SetVerticalScrollBarVisibility(textBox, ScrollBarVisibility.Auto);
+            Children.Add(textBox);
             textBox.KeyDown += OnNoteTextBoxKeyDown;
             textBox.LostFocus += OnNoteTextBoxLostFocus;
-
-            SetLeft(textBox, noteLeft + 8 * _viewportScale);
-            SetTop(textBox, noteTop + 8 * _viewportScale);
 
             Dispatcher.UIThread.Post(() =>
             {
                 if (_noteTextBox == textBox)
                 {
                     textBox.Focus();
-                    textBox.CaretIndex = textBox.Text?.Length ?? 0;
+                    if (note.Text is "Заметка" or "Черновик сцены" && !_editingDescription)
+                        textBox.SelectAll();
+                    else
+                        textBox.CaretIndex = textBox.Text?.Length ?? 0;
                 }
             }, DispatcherPriority.Input);
 
-            return textBox;
         }
 
         private void OnNoteTextBoxKeyDown(object? sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.Control)
+            {
+                e.Handled = true;
+                EndNoteEdit(commitChanges: true);
+                Focus();
+                return;
+            }
             if (e.Key == Key.Escape)
             {
                 CancelNoteEdit();
@@ -2670,16 +2582,20 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 return;
 
             var note = _editingNote;
+            _noteEditText = _noteTextBox?.Text ?? _noteEditText;
             _editingNote = null;
             _noteTextBox = null;
 
             if (commitChanges)
             {
-                var text = string.IsNullOrWhiteSpace(_noteEditText) ? "Заметка" : _noteEditText.Trim();
-                if (note.Text != text)
+                var text = string.IsNullOrWhiteSpace(_noteEditText) && !_editingDescription ? "Заметка" : _noteEditText.Trim();
+                if ((_editingDescription ? note.Description : note.Text) != text)
                 {
                     BeginRegionEdit();
-                    note.Text = text;
+                    if (_editingDescription)
+                        note.Description = text;
+                    else
+                        note.Text = text;
                 }
                 NotifyGraphChanged();
             }

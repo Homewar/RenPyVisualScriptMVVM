@@ -61,8 +61,8 @@ public sealed class StoryGraphModelTests : IDisposable
         var vm = Load();
         var (cards, edges) = vm.BuildGraph();
         var graph = vm.Graph!;
-        Assert.Equal(5, graph.Nodes.Count);
-        Assert.Equal(2, graph.Nodes.Count(node => node.Kind == StoryNodeKind.Python));
+        Assert.Equal(4, graph.Nodes.Count);
+        Assert.Single(graph.Nodes, node => node.Kind == StoryNodeKind.Python);
         Assert.All(graph.Nodes, node =>
         {
             Assert.Contains(node.Section, graph.Sections);
@@ -135,7 +135,7 @@ public sealed class StoryGraphModelTests : IDisposable
                 Assert.Equal(expectedSection, end.SemanticNode.Section.Id);
                 Assert.Equal(700, end.X);
                 Assert.Equal(250, end.Y);
-                Assert.Contains("Узлы: 3 (Label: 2, Python: 1)", view.FindControl<TextBlock>("StatsTextBlock")!.Text);
+                Assert.Contains("Узлы: 2 (метки: 2, Python: 0)", view.FindControl<TextBlock>("StatsTextBlock")!.Text);
                 if (pass == 0)
                 {
                     canvas.Regions.Add(new GraphFileRegion { DocumentId = file, SectionId = second, Path = "game/script.rpy", X = 600 });
@@ -145,7 +145,7 @@ public sealed class StoryGraphModelTests : IDisposable
                 {
                     Assert.Equal(2, vm.Graph!.Sections.Count);
                     Assert.Same(vm.Graph.Sections[0].File, vm.Graph.Sections[1].File);
-                    Assert.Equal(expectedSection, Assert.Single(vm.Graph.Nodes, node => node.Kind == StoryNodeKind.Python).Section.Id);
+                    Assert.DoesNotContain(vm.Graph.Nodes, node => node.Kind == StoryNodeKind.Python);
                     canvas.ArrangeStory(remember: true, byFile: true);
                     Assert.True(canvas.UndoRegionEdit(false));
                     Assert.Equal(second, end.SectionId);
@@ -177,7 +177,7 @@ public sealed class StoryGraphModelTests : IDisposable
             var canvas = window.FindControl<GraphEditorView>("GraphEditorHost")!.FindControl<GraphCanvas>("GraphCanvas")!;
             var graph = vm.Graph!;
             Assert.Equal(2, graph.Files.Count);
-            Assert.Equal("game/init.rpy", Assert.Single(graph.Nodes, node => node.Kind == StoryNodeKind.Python).Section.File.Path);
+            Assert.DoesNotContain(graph.Nodes, node => node.Kind == StoryNodeKind.Python);
             Assert.All(canvas.Nodes, node => Assert.Equal(-300, node.X));
             Assert.Equal(new double[] { 75, 235, 500 }, canvas.Nodes.Select(node => node.Y));
         }

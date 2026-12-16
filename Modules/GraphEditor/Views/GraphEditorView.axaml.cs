@@ -66,13 +66,18 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
         public GraphEditorView()
         {
             InitializeComponent();
+            SetGraphSidebarVisible(routes: true, false);
+            SetGraphSidebarVisible(routes: false, false);
             SizeChanged += (_, e) =>
             {
                 if (e.NewSize.Width <= 0 || _compactLayout == (e.NewSize.Width < 780))
                     return;
                 _compactLayout = e.NewSize.Width < 780;
-                SetGraphSidebarVisible(routes: true, !_compactLayout);
-                SetGraphSidebarVisible(routes: false, !_compactLayout);
+                if (_compactLayout)
+                {
+                    SetGraphSidebarVisible(routes: true, false);
+                    SetGraphSidebarVisible(routes: false, false);
+                }
             };
             AttachedToVisualTree += (_, _) => StartMonitor();
             GraphCanvas.SizeChanged += (_, _) =>
@@ -90,9 +95,16 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
             GraphCanvas.RenameRegionRequested += async region => await RenameRegionAsync(region);
             GraphCanvas.MergeRegionsRequested += async (source, target) => await MergeGraphFilesAsync(source, target);
             GraphCanvas.EdgeRetargetRequested += async edge => await PromptEdgeTargetAsync(edge);
+            GraphCanvas.NodeCreationRequested += async (point, region, python) => await CreateGraphCardAsync(point, region, python);
+            GraphCanvas.WireRequested += async (port, target, point, region) => await WireGraphAsync(port, target, point, region);
+            GraphCanvas.DetachRequested += async edge => await DetachGraphEdgeAsync(edge);
+            GraphCanvas.InsertRequested += async edge => await InsertGraphLabelAsync(edge);
+            GraphCanvas.TransitionPropertiesRequested += ShowGraphTransitionProperties;
+            GraphCanvas.NodeDeletionRequested += async (nodes, bypass) => await DeleteGraphNodesAsync(nodes, bypass);
+            GraphCanvas.SectionClipboardRequested += async (command, region) => await CaptureClipboardAsync(command, region);
             GraphCanvas.EditRegionColorRequested += async region => await EditRegionColorAsync(region);
             GraphCanvas.DeleteFileRequested += async region => await DeletePhysicalFileAsync(region);
-            GraphCanvas.MoveSectionNodesRequested += async (nodes, region) => await MoveSectionNodesAsync(nodes, region);
+            GraphCanvas.MoveSectionNodesRequested += async (nodes, region, plan) => await MoveSectionNodesAsync(nodes, region, plan);
             GraphCanvas.ChangeSectionFileRequested += async region => await ChangeSectionFileAsync(region);
             GraphCanvas.RevealFileRequested += RevealSectionFile;
             GraphCanvas.ResizeRegionRequested += async region => await ResizeSectionAsync(region);
@@ -118,6 +130,8 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
             GraphCanvas.GraphChanged += (_, _) =>
             {
                 UpdateStats();
+                RefreshGraphDiagnostics();
+                RefreshHistoryPanel();
                 if (!_saving && !HasPendingChanges() && !GraphCanvas.HasDraftUndo && !GraphCanvas.IsGeometryGesture)
                     _subscribedViewModel?.ResumeSourceRefresh();
                 RefreshFileOverview();
@@ -130,10 +144,18 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
                 RefreshChapters();
                 UpdateStats();
             };
+            InitializeInformationPane();
             GraphCanvas.SelectionChanged += (_, _) => RefreshScenePreview();
             GraphCanvas.PreviewsChanged += RefreshScenePreview;
             GraphCanvas.SelectionChanged += (_, _) => RefreshChapterBreadcrumb();
             GraphCanvas.SelectionChanged += (_, _) => UpdateLabelInspector();
+            GraphCanvas.SelectionChanged += (_, _) =>
+            {
+                var count = GraphCanvas.SelectedCardCount;
+                MultiSelectionPanel.IsVisible = count >= 2;
+                SelectionTools.Content = $"Выбрано {count} · Выровнять и закрепить ▴";
+                DistributeHorizontalButton.IsEnabled = DistributeVerticalButton.IsEnabled = count >= 3;
+            };
             RoutesListBox.SelectionChanged += (_, _) => OnRouteSelectionChanged();
             RoutesListBox.DoubleTapped += OnRoutesListBoxDoubleTapped;
         }
@@ -184,7 +206,9 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
 
             panel.IsVisible = visible;
             var tab = routes ? RoutesTab : DetailsTab;
-            tab.Content = routes == visible ? "‹" : "›";
+            tab.Width = visible ? 18 : double.NaN;
+            tab.Padding = visible ? new Thickness(0) : new Thickness(8, 0);
+            tab.Content = visible ? (routes ? "‹" : "›") : (routes ? "Маршруты ›" : "‹ Сведения");
             var label = (visible ? "Скрыть " : "Показать ") + (routes ? "маршруты" : "сведения");
             ToolTip.SetTip(tab, label);
             Avalonia.Automation.AutomationProperties.SetName(tab, label);
@@ -299,7 +323,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
                 var layout = CaptureLayout(vm);
                 foreach (var item in layout.Regions.Where(item => item.Path == region.Path))
                     item.Missing = false;
-                PublishTransaction(vm, CommitGraphSourceEdit(vm, edit, layout, [], CaptureLayout(vm)));
+                PublishTransaction(vm, CommitGraphSourceEdit(vm, edit, layout, [], CaptureLayout(vm), "Восстановить файл"));
             }
             catch (Exception error)
             {
@@ -344,7 +368,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
                 state.Regions.RemoveAll(item => item.DocumentId == region.DocumentId);
                 state.NodePositions.RemoveAll(position => removed.Contains(position.NodeId));
                 PublishTransaction(vm, CommitGraph(vm, snapshot, snapshot, [], state,
-                    new(StringComparer.OrdinalIgnoreCase), [], CaptureLayout(vm)));
+                    new(StringComparer.OrdinalIgnoreCase), [], CaptureLayout(vm), "Принять удаление файла"));
             }
             catch (Exception error)
             {
@@ -420,7 +444,6 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
 
             GraphCanvas.IsolateDocument(null);
             GraphCanvas.ClearCameraHistory();
-            _sceneClipboard = [];
             BookmarkPanel.IsVisible = false;
             ChapterPanel.IsVisible = false;
             CloseScenePreview(this, new RoutedEventArgs());
@@ -592,6 +615,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
             var unplaced = new List<(GraphFileRegion Region, Node Node)>();
             var positioned = new HashSet<Node>();
             var membersBySection = nodes.ToLookup(node => node.SectionId);
+            var occupiedDocuments = nodes.Select(node => node.TargetDocumentId).ToHashSet();
             foreach (var section in vm.Graph?.Sections ?? [])
             {
                 var path = section.File.Path;
@@ -601,6 +625,8 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
                 region.SectionId = section.Id;
                 region.Diagnostic = vm.OutdatedSources.GetValueOrDefault(region.Path) ?? section.File.Document?.Diagnostic;
                 var members = membersBySection[section.Id].ToArray();
+                region.IsTechnicalOnly = members.Length == 0 && section.File.Document is { Statements.Count: > 0 } &&
+                    !occupiedDocuments.Contains(region.DocumentId);
                 var previous = members.Where(node => positions.ContainsKey(node.NodeId)).Select(node => positions[node.NodeId]).ToArray();
                 if (knownRegion is null && previous.Length > 0)
                     (region.X, region.Y) = (previous.Min(position => position.X) - 130, previous.Min(position => position.Y) - 90);
@@ -696,6 +722,10 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
             else if (selectedTransition is not null)
                 GraphCanvas.RestoreTransitionSelection(selectedTransition);
             GraphGridToggle.IsChecked = camera.ShowGrid ?? true;
+            SnapGridToggle.IsChecked = GraphCanvas.SnapToGrid = camera.SnapToGrid ?? false;
+            SnapItemsToggle.IsChecked = GraphCanvas.SnapToItems = camera.SnapToItems ?? false;
+            SmartGuidesToggle.IsChecked = GraphCanvas.ShowSmartGuides = camera.ShowSmartGuides ?? true;
+            AnnotationsToggle.IsChecked = GraphCanvas.ShowAnnotations = camera.ShowAnnotations ?? true;
             MinimapToggle.IsChecked = camera.ShowMinimap ?? true;
             GraphCanvas.ZoomThresholds = camera.ZoomThresholds ?? new GraphZoomThresholds();
             if (camera.HasViewport)
@@ -760,6 +790,10 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
                         CopyGraphScenes(this, e);
                         e.Handled = true;
                         return;
+                    case Key.X:
+                        CutGraphScenes(this, e);
+                        e.Handled = true;
+                        return;
                     case Key.V:
                         PasteGraphScenes(this, e);
                         e.Handled = true;
@@ -778,7 +812,9 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
                 return;
             }
 
-            if ((e.Key == Key.Z || e.Key == Key.Y) && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            if (GraphCanvas.IsKeyboardFocusWithin &&
+                ((e.Key is Key.Z or Key.Y) && e.KeyModifiers == KeyModifiers.Control ||
+                 e.Key == Key.Z && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift)))
             {
                 e.Handled = true;
                 await ReplayGraphAsync(e.Key == Key.Y || e.KeyModifiers.HasFlag(KeyModifiers.Shift));
@@ -888,8 +924,11 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
                 {
                     if (vm.IsPreviewingSource)
                         throw new IOException("Сохраните или отмените текст в редакторе кода перед сохранением компоновки.");
-                    if (CommitGraph(vm, snapshot, snapshot, [], CaptureLayout(vm), [], []).Recorded)
+                    if (GraphCanvas.HasDraftUndo && CommitGraph(vm, snapshot, snapshot, [], CaptureLayout(vm), [], []).Recorded)
                         GraphCanvas.ClearRegionHistory();
+                    else if (!GraphCanvas.HasDraftUndo && !_transactions!.Titles.Any() && _parkedDraft is null &&
+                             GraphCanvas.DraftTitles.Length == 0)
+                        CommitGraph(vm, snapshot, snapshot, [], CaptureLayout(vm), [], [], recordHistory: false);
                     return;
                 }
                 var deleted = GraphCanvas.DeletedScriptNodes.ToHashSet();
@@ -975,6 +1014,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
             {
                 _saving = false;
                 GraphCanvas.IsEnabled = true;
+                RefreshHistoryPanel();
                 vm.ResumeSourceRefresh();
                 if (_closeAfterSave) CloseRequested?.Invoke();
             }
@@ -1020,7 +1060,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
             {
                 ViewOptionsButton.Flyout?.Hide();
                 if (!await dialogs.ShowConfirmDialogAsync(Owner, byFile ? "Разложить по файлам" : "Разложить по сюжету",
-                    "Перестроить весь граф? Свободные карточки и файловые области изменят положение.", "Разложить") ||
+                    "Свободные области одного файла могут объединиться. Незакреплённые линии между перемещёнными сценами будут перестроены. Отменить можно через Ctrl+Z.", "Разложить") ||
                     _closed || _saving || vm != _subscribedViewModel)
                     return;
                 if (!GraphCanvas.TryArrangeStory(remember: true, byFile, out var message))
@@ -1087,6 +1127,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
                 return;
             GraphCanvas.ShowTechnicalItems = TechnicalItemsToggle.IsChecked == true;
             UpdateStats();
+            RefreshRightLabels();
         }
 
         public void FocusLabel(string name, string path)
@@ -1110,7 +1151,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
             var python = _subscribedViewModel?.Graph?.Nodes.Count(node => node.Kind == StoryNodeKind.Python &&
                 (node.EnclosingLabel == null || labels.Contains(node.EnclosingLabel.Id))) ?? 0;
             StatsTextBlock.Text = (_subscribedViewModel?.SyncStatus is { } sync ? sync + "   " : "") +
-                $"Узлы: {labels.Count + python} (Label: {labels.Count}, Python: {python})   Связи: {GraphCanvas.VisibleLinkCount}" +
+                $"Узлы: {labels.Count + python} (метки: {labels.Count}, Python: {python})   Связи: {GraphCanvas.VisibleLinkCount}" +
                 (unassigned > 0 ? $"   Без назначения: {unassigned}" : "") +
                 (missing > 0 ? $"   Отсутствуют файлы: {missing}" : "") +
                 (duplicateLabels > 0 ? $"   Конфликты label: {duplicateLabels}" : "");
@@ -1129,7 +1170,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
                 UpdateTransitionInspector();
                 UpdateTagInspector(hasLabel ? node : null);
                 LabelStatusComboBox.IsEnabled = hasLabel;
-                SelectedLabelNameTextBlock.Text = hasLabel ? node!.Title : "No label selected";
+                SelectedLabelNameTextBlock.Text = hasLabel ? node!.Title : "Выберите сцену";
 
                 if (hasLabel)
                 {
@@ -1348,7 +1389,8 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
         {
             var selectedRouteName = (RoutesListBox.SelectedItem as StoryRoute)?.Name;
             var routes = GraphCanvas.Routes
-                .OrderBy(route => route.Name, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(route => route.AutomaticNumber ?? int.MaxValue)
+                .ThenBy(route => route.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             RoutesListBox.ItemsSource = routes;
@@ -1428,7 +1470,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
             OnRouteSelectionChanged();
         }
 
-        private bool SaveViewStateOnClose()
+        private bool SaveViewStateOnClose(bool recordHistory = false)
         {
             if (_subscribedViewModel is not { Snapshot: { } snapshot } vm || _transactions is null ||
                 _closeAfterSave)
@@ -1437,7 +1479,8 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
             {
                 var saved = GraphViewStateStore.Load(vm.ProjectPath);
                 GraphCanvas.StoreCamera(saved);
-                return CommitGraph(vm, snapshot, snapshot, [], saved, new(StringComparer.OrdinalIgnoreCase), []).Recorded;
+                return CommitGraph(vm, snapshot, snapshot, [], saved, new(StringComparer.OrdinalIgnoreCase), [],
+                    recordHistory: recordHistory).Recorded;
             }
             var state = CaptureLayout(vm);
             if (HasPendingChanges())
@@ -1455,7 +1498,8 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
                 }
                 state.Routes = GraphViewStateStore.Load(vm.ProjectPath).Routes;
             }
-            return CommitGraph(vm, snapshot, snapshot, [], state, new(StringComparer.OrdinalIgnoreCase), []).Recorded;
+            return CommitGraph(vm, snapshot, snapshot, [], state, new(StringComparer.OrdinalIgnoreCase), [],
+                recordHistory: recordHistory).Recorded;
         }
 
         private void SaveVisualEdit()
@@ -1464,8 +1508,9 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
                 return;
             try
             {
-                if (SaveViewStateOnClose())
+                if (GraphCanvas.HasDraftUndo && SaveViewStateOnClose(recordHistory: true))
                     GraphCanvas.ClearRegionHistory();
+                RefreshHistoryPanel();
                 _subscribedViewModel?.ResumeSourceRefresh();
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)

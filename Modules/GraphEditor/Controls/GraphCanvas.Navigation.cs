@@ -82,7 +82,9 @@ public partial class GraphCanvas
     private bool ApplyPointerDrag(Point screen)
     {
         var world = ToWorld(screen);
-        if (_sectionDrawStart is not null)
+        if (_wirePort is not null)
+            UpdateTempLine(screen);
+        else if (_sectionDrawStart is not null)
             UpdateSectionDrawing(world);
         else if (_marqueeStart is not null)
         {
@@ -91,6 +93,8 @@ public partial class GraphCanvas
         }
         else if (_routeDrag is not null)
             UpdateManualRouteDrag(world);
+        else if (_dragGroup is not null)
+            DragPlanningGroup(world);
         else if (_dragRegion is not null)
             UpdateRegionDrag(world);
         else if (_draggingNode is not null)
@@ -141,10 +145,13 @@ public partial class GraphCanvas
     {
         if (_gesturePointer is null)
             return;
+        if (_wirePort is not null)
+            CancelLineDrawing();
         if (_sectionDrawStart is not null)
             FinishSectionDrawing(accept: false);
         _marqueeStart = null;
         _routeDrag = null;
+        _dragGroup = null;
         if (_draggingNote is { } note)
             (note.X, note.Y) = (_noteStart.X, _noteStart.Y);
         _draggingNote = null;
@@ -186,6 +193,10 @@ public partial class GraphCanvas
         (state.ViewportOffsetX, state.ViewportOffsetY, state.ViewportScale) = (_viewportOffset.X, _viewportOffset.Y, _viewportScale);
         state.HasViewport = true;
         state.ShowGrid = ShowGrid;
+        state.SnapToGrid = SnapToGrid;
+        state.SnapToItems = SnapToItems;
+        state.ShowSmartGuides = ShowSmartGuides;
+        state.ShowAnnotations = ShowAnnotations;
         state.ShowMinimap = ShowMinimap;
         state.ZoomThresholds = ZoomThresholds;
     }

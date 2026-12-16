@@ -13,12 +13,13 @@ internal sealed record GraphTransactionResult(ProjectStructureSnapshot Snapshot,
 
 internal sealed class GraphTransactionHistory(string root, string? metadataRevision)
 {
-    private sealed record Entry(FileDelta[] Files, Dictionary<string, long> BufferRevisions, ScriptRename[] Renames,
+    private sealed record Entry(string Title, FileDelta[] Files, Dictionary<string, long> BufferRevisions, ScriptRename[] Renames,
         FileDelta? PreviousView);
     private readonly GraphHistory<Entry> _history = new();
     private string? _metadataRevision = metadataRevision;
 
     public int Position => _history.Position;
+    public IEnumerable<string> Titles => _history.Entries.Select(entry => entry.Title);
     public string? MetadataRevision => _metadataRevision;
     public void ForgetRedo() => _history.ForgetRedo();
 
@@ -41,7 +42,8 @@ internal sealed class GraphTransactionHistory(string root, string? metadataRevis
 
     public GraphTransactionResult Commit(ProjectStructureSnapshot baseline, ProjectStructureSnapshot projected,
         IReadOnlyList<ScriptPatch> scripts, GraphViewState layout, Dictionary<string, long> bufferRevisions,
-        ScriptRename[] renames, Action validateBuffers, GraphViewState? previousView = null)
+        ScriptRename[] renames, Action validateBuffers, GraphViewState? previousView = null,
+        string title = "Сохранить граф", bool recordHistory = true)
     {
         var metadata = GraphViewStateStore.ReadBytes(root);
         ValidateRevision(ScriptFileWriter.GraphMetadataPath, metadata, _metadataRevision);
@@ -89,52 +91,87 @@ internal sealed class GraphTransactionHistory(string root, string? metadataRevis
             ValidateDisk();
         ScriptFileWriter.ApplyGraph(root, writes, requiresSourceBaseline ? ValidateDisk : null);
         var recorded = deltas.Length > 0 || viewDelta is { } viewChange && viewChange.BeforeHash != viewChange.AfterHash;
-        if (recorded)
-            _history.Add(new Entry(deltas, new Dictionary<string, long>(bufferRevisions, StringComparer.OrdinalIgnoreCase),
+        if (recorded && recordHistory)
+            _history.Add(new Entry(title, deltas, new Dictionary<string, long>(bufferRevisions, StringComparer.OrdinalIgnoreCase),
                 renames.ToArray(), viewDelta));
         _metadataRevision = Hash(nextMetadata);
         return new GraphTransactionResult(projected, layout, scripts.Select(patch => patch.Path).ToArray(), renames, recorded);
     }
 
-    public GraphTransactionResult? Replay(bool redo, Action<IReadOnlyDictionary<string, long>> validateBuffers,
-        Action? validateSourceWrite = null)
-        => _history.Replay(redo, entry => ApplyEntry(entry, redo, validateBuffers, validateSourceWrite));
-
-    private GraphTransactionResult ApplyEntry(Entry entry, bool redo, Action<IReadOnlyDictionary<string, long>> validateBuffers,
-        Action? validateSourceWrite)
+    public GraphTransactionResult ReplayTo(int target, Action<IReadOnlyDictionary<string, long>> validateBuffers,
+        Action validateSourceWrite, Action<ProjectStructureSnapshot> validateDestination)
     {
-        validateBuffers(entry.BufferRevisions);
-        var metadata = GraphViewStateStore.ReadBytes(root);
-        ValidateRevision(ScriptFileWriter.GraphMetadataPath, metadata, _metadataRevision);
-        var writes = entry.Files.Select(delta => delta.Replay(delta.Path switch
+        var redo = target > Position;
+        var entries = _history.Steps(Position, target).ToArray();
+        byte[]? Read(string path) => path switch
         {
-            ScriptFileWriter.GraphMetadataPath => metadata,
             ScriptFileWriter.GraphMetadataBackupPath => GraphViewStateStore.ReadBytes(root, backup: true),
-            _ => ReadScript(delta.Path)
-        }, redo)).ToArray();
+            ScriptFileWriter.GraphMetadataPath => GraphViewStateStore.ReadBytes(root),
+            _ => ReadScript(path)
+        };
+        var metadata = Read(ScriptFileWriter.GraphMetadataPath);
+        ValidateRevision(ScriptFileWriter.GraphMetadataPath, metadata, _metadataRevision);
+        var original = new Dictionary<string, byte[]?>(StringComparer.Ordinal)
+        {
+            [ScriptFileWriter.GraphMetadataPath] = metadata
+        };
+        var projected = new Dictionary<string, byte[]?>(original, StringComparer.Ordinal);
+        var renames = new List<ScriptRename>();
+        foreach (var entry in entries)
+        {
+            validateBuffers(entry.BufferRevisions);
+            foreach (var delta in entry.Files)
+            {
+                if (!projected.TryGetValue(delta.Path, out var current))
+                    original[delta.Path] = current = Read(delta.Path);
+                var patch = delta.Replay(current, redo);
+                projected[delta.Path] = patch.Delete ? null : patch.Content;
+            }
+            renames.AddRange(redo ? entry.Renames : entry.Renames.Reverse()
+                .Select(rename => new ScriptRename(rename.TargetPath, rename.SourcePath)));
+        }
+
+        var writes = projected.Where(file => Hash(file.Value) != Hash(original[file.Key]))
+            .Select(file => new ScriptPatch(file.Key, Hash(original[file.Key]), file.Value ?? [], "", "", Delete: file.Value is null))
+            .ToArray();
         var scripts = writes.Where(patch => !ScriptFileWriter.IsGraphMetadata(patch.Path)).ToArray();
-        if (scripts.Length > 0)
-            validateSourceWrite?.Invoke();
-        var metadataWrite = writes.FirstOrDefault(patch => patch.Path == ScriptFileWriter.GraphMetadataPath);
-        var nextMetadata = metadataWrite is null ? metadata : metadataWrite.Delete ? null : metadataWrite.Content;
-        var viewBytes = !redo && entry.PreviousView is { } view ? view.Replay(metadata, redo: true).Content : nextMetadata;
+        var touchedScripts = original.Keys.Where(path => !ScriptFileWriter.IsGraphMetadata(path)).ToArray();
+        if (touchedScripts.Length > 0)
+            validateSourceWrite();
+
+        var targetMetadata = projected[ScriptFileWriter.GraphMetadataPath];
+        var viewBytes = targetMetadata;
+        // A source operation can capture the draft layout that existed immediately before it.
+        // Use that layout for the same destination when arriving from either direction.
+        if (target < _history.Entries.Count && _history.Entries[target] is { PreviousView: { } view } next)
+        {
+            var delta = next.Files.FirstOrDefault(file => file.Path == ScriptFileWriter.GraphMetadataPath);
+            var nextMetadata = delta is null ? targetMetadata : delta.Replay(targetMetadata, redo: true).Content;
+            viewBytes = view.Replay(nextMetadata, redo: true).Content;
+        }
         var layout = GraphViewStateStore.Decode(root, viewBytes);
         var baseline = new RenPyStructureReader().Read(root);
         var snapshot = ProjectScripts(baseline, scripts);
         _ = StoryGraphModel.Create(snapshot, layout, new Dictionary<Guid, GraphNodePosition>());
-        var renames = redo ? entry.Renames : entry.Renames.Select(rename => new ScriptRename(rename.TargetPath, rename.SourcePath)).ToArray();
+        validateDestination(snapshot);
 
-        ScriptFileWriter.ApplyGraph(root, writes, () =>
+        void ValidateDisk()
         {
-            if (scripts.Length > 0)
+            if (touchedScripts.Length > 0)
             {
                 GraphRpyExporter.ValidateBaseline(root, baseline);
                 GraphRpyExporter.ValidateCompiledRemovals(root, scripts);
             }
-            ValidateRevision(ScriptFileWriter.GraphMetadataPath, GraphViewStateStore.ReadBytes(root), _metadataRevision);
-        });
-        _metadataRevision = Hash(nextMetadata);
-        return new GraphTransactionResult(snapshot, layout, scripts.Select(patch => patch.Path).ToArray(), renames, Recorded: true);
+            foreach (var (path, bytes) in original)
+                ValidateRevision(path, Read(path), Hash(bytes));
+        }
+        if (writes.Length == 0)
+            ValidateDisk();
+        else
+            ScriptFileWriter.ApplyGraph(root, writes, ValidateDisk);
+        _metadataRevision = Hash(targetMetadata);
+        _history.MoveTo(target);
+        return new GraphTransactionResult(snapshot, layout, touchedScripts, renames, Recorded: true);
     }
 
     private byte[]? ReadScript(string path)

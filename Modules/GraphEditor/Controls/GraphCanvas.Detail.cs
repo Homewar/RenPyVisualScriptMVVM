@@ -119,13 +119,14 @@ public partial class GraphCanvas
             foreach (var (edge, path) in canvas._drawnEdges.OrderBy(pair => canvas.IsRouteSelected(pair.Key) ? 2 :
                          canvas._walkTrail.Contains(pair.Key) ? 1 : 0))
             {
-                if (!canvas.IsRouteVisible(path, viewport))
+                if (edge == canvas._routeDrag?.Edge || !canvas.IsRouteVisible(path, viewport))
                     continue;
 
                 var onRoute = canvas.IsRouteHighlightActive && canvas.IsNodeInHighlightedRoute(edge.Start) &&
                     canvas.IsNodeInHighlightedRoute(edge.End);
                 var highlighted = canvas.IsRouteSelected(edge) || canvas._walkTrail.Contains(edge);
-                var dimmed = focus && !onRoute && !canvas.IsEdgeIncidentToSelection(edge);
+                var dimmed = canvas._dimEdgesOutsideAnalysis ? canvas.IsEdgeOutsideAnalysis(edge) :
+                    focus && !onRoute && !canvas.IsEdgeIncidentToSelection(edge);
                 var conflict = canvas._routeCache.HasConflict(edge);
                 var pen = highlighted ? Highlight : conflict ? Warning : dimmed ? Subtle : EdgePen(edge);
                 var previous = canvas.ToScreen(path[0]);

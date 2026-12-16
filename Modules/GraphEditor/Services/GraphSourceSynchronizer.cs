@@ -31,9 +31,7 @@ internal sealed class GraphSourceSynchronizer
         var disk = snapshot.Documents.ToDictionary(document => document.Path, StringComparer.Ordinal);
         var outdated = disk.Values.Select(document => (document.Path, Diagnostic: GetDiagnostic(document)))
             .Where(item => item.Diagnostic is not null).ToDictionary(item => item.Path, item => item.Diagnostic!, StringComparer.Ordinal);
-        var effective = outdated.Count == 0 ? snapshot : RenPyStructureReader.ReadDocuments(snapshot.Documents
-            .Select(document => outdated.ContainsKey(document.Path) ? new ScriptDocument(document.Path, []) : document).ToArray());
-        return new State(disk, disk.Where(pair => !outdated.ContainsKey(pair.Key)).ToDictionary(), effective,
+        return new State(disk, disk.Where(pair => !outdated.ContainsKey(pair.Key)).ToDictionary(), snapshot,
             outdated, new HashSet<string>());
     }
 
@@ -93,7 +91,7 @@ internal sealed class GraphSourceSynchronizer
             {
                 outdated[path] = diagnostic;
                 candidate = previews.Contains(path) && before is not null && GetDiagnostic(before) is null ? before
-                    : goodDisk.GetValueOrDefault(path) ?? EmptyDocument(path, before);
+                    : goodDisk.GetValueOrDefault(path) ?? document;
             }
             else if (buffers.StoryDrafts.Contains(path))
                 outdated[path] = previews.Contains(path) ? "У файла есть черновики в обоих редакторах."
@@ -110,9 +108,6 @@ internal sealed class GraphSourceSynchronizer
         return new State(disk, goodDisk, result, outdated, previews);
     }
 
-    private static ScriptDocument EmptyDocument(string path, ScriptDocument? before) =>
-        before is { Text.Length: 0 } ? before : new ScriptDocument(path, []);
-
     internal static string? GetDiagnostic(ScriptDocument document) =>
         Diagnostics.GetValue(document, source => new Diagnostic(Inspect(source))).Message;
 
@@ -120,19 +115,9 @@ internal sealed class GraphSourceSynchronizer
     {
         if (document.Diagnostic is { } diagnostic)
             return diagnostic;
-        var statements = document.Statements;
-        for (var index = 0; index < statements.Count; index++)
-        {
-            var statement = statements[index];
-            if (statement.Indent != 0 || !IsLabelDeclaration(statement.Code))
-                continue;
-            if (!statement.Code.EndsWith(':') ||
-                index + 1 == statements.Count || statements[index + 1].Indent <= statement.Indent)
+        foreach (var statement in document.Statements)
+            if (statement.Indent == 0 && ScriptDocument.IsLabelDeclaration(statement.Code) && document.GetLabel(statement) is null)
                 return $"Незавершённое объявление label, строка {statement.Line}.";
-        }
         return null;
     }
-
-    private static bool IsLabelDeclaration(string code) =>
-        code.StartsWith("label", StringComparison.Ordinal) && (code.Length == 5 || char.IsWhiteSpace(code[5]));
 }

@@ -12,6 +12,9 @@ using RenPyVisualScriptMVVM.Modules.GraphEditor.Models;
 using RenPyVisualScriptMVVM.Modules.GraphEditor.ViewModels;
 using RenPyVisualScriptMVVM.Modules.GraphEditor.Views;
 using Xunit;
+using Splat;
+using RenPyVisualScriptMVVM.Modules.Editors.Services.Interfaces;
+using RenPyVisualScriptMVVM.Modules.Editors.Models;
 
 [assembly: AvaloniaTestApplication(typeof(GraphSync.Tests.HeadlessGraphApp))]
 
@@ -21,6 +24,7 @@ public sealed class HeadlessGraphApp : Application
 {
     public override void Initialize()
     {
+        Locator.CurrentMutable.RegisterConstant<IEditorDialogService>(new GraphTestDialogs());
         var root = new Uri("avares://RenPyVisualScriptMVVM/");
         Resources.MergedDictionaries.Add(new Avalonia.Markup.Xaml.Styling.ResourceInclude(root)
         {
@@ -40,6 +44,15 @@ public sealed class HeadlessGraphApp : Application
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<HeadlessGraphApp>().UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+}
+
+internal sealed class GraphTestDialogs : IEditorDialogService
+{
+    public Task<bool> ShowConfirmDialogAsync(Window owner, string title, string message, string confirmText = "OK") => Task.FromResult(true);
+    public Task ShowMessageAsync(Window owner, string title, string message) => throw new InvalidOperationException(message);
+    public Task<string?> ShowTextInputDialogAsync(Window owner, string title, string label, string initialValue) => Task.FromResult<string?>(initialValue);
+    public Task<CharacterCreationRequest?> ShowCreateCharacterDialogAsync(Window owner, IReadOnlyList<CharacterImageOption> imageItems) => throw new NotSupportedException();
+    public Task<CharacterCreationRequest?> ShowEditCharacterDialogAsync(Window owner, IReadOnlyList<CharacterImageOption> imageItems, CharacterCreationRequest initialRequest) => throw new NotSupportedException();
 }
 
 public sealed class GraphWindowTests
@@ -118,6 +131,48 @@ public sealed class GraphWindowTests
     }
 
     [AvaloniaFact]
+    public void NoteEditorKeepsReadableTextAndFocusDuringRedraw()
+    {
+        var view = new GraphEditorView();
+        var window = new Window { Content = view, Width = 1000, Height = 530 };
+        window.Show();
+        try
+        {
+            var canvas = view.FindControl<GraphCanvas>("GraphCanvas")!;
+            var center = canvas.WorldViewport.Center;
+            canvas.Notes.Add(new GraphNote { X = center.X - 275, Y = center.Y, Color = "#BCE4AF",
+                Text = "Проверить переход к следующей главе." });
+            canvas.CreateDraftNote();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var editor = Assert.Single(canvas.Children.OfType<TextBox>());
+            Assert.True(editor.IsFocused);
+            window.KeyTextInput("Здесь герой выбирает маршрут.");
+            canvas.RebuildChildren();
+            Assert.True(editor.IsFocused);
+            window.KeyTextInput(" Два варианта.");
+            Assert.Equal("Здесь герой выбирает маршрут. Два варианта.", editor.Text);
+            Assert.NotEqual(((ISolidColorBrush)editor.Background!).Color, ((ISolidColorBrush)editor.Foreground!).Color);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            using var frame = window.CaptureRenderedFrame();
+            if (Environment.GetEnvironmentVariable("GRAPH_NOTE_PREVIEW") is { } path)
+                frame!.Save(path);
+            canvas.Focus();
+            Assert.Equal(editor.Text, canvas.Notes.Last().Text);
+            Assert.Empty(canvas.Children.OfType<TextBox>());
+            canvas.ApplyViewport(0, 0, .35);
+            canvas.CreateDraftNote();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            editor = Assert.Single(canvas.Children.OfType<TextBox>());
+            Assert.True(editor.FontSize >= 13);
+            var longText = string.Join(" ", Enumerable.Repeat("Продолжение главы.", 40));
+            window.KeyTextInput(longText);
+            canvas.Focus();
+            Assert.Equal(longText, canvas.Notes.Last().Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void CanvasControlsStayAccessibleWhenSidebarsAreCollapsed()
     {
         var view = new GraphEditorView();
@@ -131,11 +186,12 @@ public sealed class GraphWindowTests
             {
                 var tab = view.FindControl<Button>(tabName)!;
                 var panel = view.FindControl<Border>(panelName)!;
-                Click(tab);
                 Assert.False(panel.IsVisible);
-                Assert.True(canvas.Bounds.Width > originalWidth);
                 Click(tab);
                 Assert.True(panel.IsVisible);
+                Assert.True(canvas.Bounds.Width < originalWidth);
+                Click(tab);
+                Assert.False(panel.IsVisible);
                 Assert.Equal(originalWidth, canvas.Bounds.Width);
             }
             var options = view.FindControl<Button>("ViewOptionsButton")!;
@@ -179,7 +235,7 @@ public sealed class GraphWindowTests
             window.MouseMove(drop);
             window.MouseUp(drop, MouseButton.Left);
             Assert.Equal(second.DocumentId, node.TargetDocumentId);
-            Assert.Equal(drop, node.Position);
+            Assert.DoesNotContain(canvas.Nodes, other => other != node && node.Bounds.Intersects(other.Bounds));
             var expanded = new Rect(second.X, second.Y, second.Width, second.Height);
             Assert.True(expanded.Width > originalFrame.Width);
             Assert.True(expanded.Contains(new Rect(node.LeftPoint.X, node.UpPoint.Y, node.Size.Width, node.Size.Height)));
@@ -280,8 +336,8 @@ public sealed class GraphWindowTests
                 Assert.True(Math.Abs(a.Y - b.Y) > a.Size.Height);
                 Assert.All(canvas.Nodes.Skip(1), node =>
                     Assert.DoesNotContain(canvas.Nodes.Where(other => other != node), other => Bounds(node).Intersects(Bounds(other))));
-                var story = Assert.Single(canvas.Regions, region => region.Path == "game/story.rpy");
-                var lastFile = Assert.Single(canvas.Regions, region => region.Path == "game/ending.rpy");
+                var story = Assert.Single(canvas.Regions, region => region.SectionId == a.AssignedSection);
+                var lastFile = Assert.Single(canvas.Regions, region => region.SectionId == ending.AssignedSection);
                 Assert.True(canvas.ShowAllConnections);
                 Assert.Equal(start.Y, a.Y);
                 Assert.Equal(a.Y, merge.Y);
@@ -359,7 +415,7 @@ public sealed class GraphWindowTests
             foreach (var arrow in canvas.Children.OfType<Avalonia.Controls.Shapes.Polyline>().Where(line => line.DataContext is Edge))
                 Assert.All(centers, center => Assert.True(((Vector)(arrow.Points[0] - center)).Length > 3.5));
             Assert.NotEqual(paths[first].Data!.Bounds, paths[second].Data!.Bounds);
-            Assert.NotEmpty(paths[back].StrokeDashArray!);
+            Assert.NotEqual(paths[first].Data!.Bounds, paths[back].Data!.Bounds);
             var pen = new Pen(Brushes.Black, 6);
             foreach (var path in paths.Values)
                 for (var y = -39; y <= 39; y += 6)
@@ -734,9 +790,13 @@ public sealed class GraphWindowTests
             var original = Assert.Single(canvas.Nodes);
             canvas.SelectedNode = original;
             Assert.True(canvas.SetSelectionPositionLocked(true));
+            canvas.Focus();
+            window.KeyPressQwerty(PhysicalKey.S, RawInputModifiers.Control);
+            Assert.False(canvas.HasDraftUndo, $"После сохранения: {view.FindControl<TextBlock>("StatsTextBlock")!.Text}; focus={canvas.IsFocused}");
             await File.WriteAllTextAsync(path, "label renamed:\n    \"An unmistakable scene.\"\n    return\n");
             await vm.RefreshSnapshotFromProjectAsync();
 
+            await WaitUntil(() => canvas.Nodes.Any(node => node.Title == "renamed"));
             var renamed = Assert.Single(canvas.Nodes);
             Assert.Equal("renamed", renamed.Title);
             Assert.Equal(original.NodeId, renamed.NodeId);
@@ -799,7 +859,7 @@ public sealed class GraphWindowTests
     }
 
     [AvaloniaFact]
-    public void ClipboardCreatesUniqueSceneCopiesAndUndoRemovesOnlyTheLastCopy()
+    public async Task ClipboardCreatesUniqueSceneCopiesAndUndoRemovesOnlyTheLastCopy()
     {
         var root = Directory.CreateTempSubdirectory("renpy-graph-clipboard-").FullName;
         var game = Directory.CreateDirectory(Path.Combine(root, "game")).FullName;
@@ -814,16 +874,24 @@ public sealed class GraphWindowTests
             var canvas = view.FindControl<GraphCanvas>("GraphCanvas")!;
             var original = Assert.Single(canvas.Nodes);
             canvas.SelectedNode = original;
+            canvas.FocusWorldPoint(original.Position);
+            var pointer = canvas.TranslatePoint(new Point(canvas.Bounds.Width / 2, canvas.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(pointer);
             canvas.Focus();
             window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.Control);
+            Assert.Contains("Скопировано", view.FindControl<TextBlock>("StatsTextBlock")!.Text);
             window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.Control);
+            await WaitUntil(() => canvas.Nodes.Count == 2);
             window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.Control);
+            await WaitUntil(() => canvas.Nodes.Count == 3);
             Assert.Equal(new[] { "start", "start_copy", "start_copy2" }, canvas.Nodes.Select(node => node.Title));
             Assert.Equal(original.BodyLines, canvas.SelectedNode!.BodyLines);
 
-            Assert.True(canvas.UndoRegionEdit(redo: false));
+            canvas.Focus();
+            window.KeyPressQwerty(PhysicalKey.Z, RawInputModifiers.Control);
+            await WaitUntil(() => canvas.Nodes.Count == 2);
             Assert.Equal(new[] { "start", "start_copy" }, canvas.Nodes.Select(node => node.Title));
-            Assert.Same(original, canvas.Nodes[0]);
+            Assert.Equal(original.NodeId, canvas.Nodes[0].NodeId);
         }
         finally
         {
@@ -1130,6 +1198,10 @@ public sealed class GraphWindowTests
         var secondTarget = new Node { Title = "c_compact", Size = new Size(110, 44) };
         var merge = new Node { Title = "ending" };
         canvas.Nodes.AddRange([start, first, second, secondTarget, firstTarget, merge]);
+        var region = new GraphFileRegion { Path = "game/story.rpy" };
+        canvas.Regions.Add(region);
+        foreach (var node in canvas.Nodes)
+            node.TargetDocumentId = region.DocumentId;
         canvas.Edges.AddRange([
             new Edge(start, first), new Edge(start, second), new Edge(first, firstTarget),
             new Edge(second, secondTarget), new Edge(firstTarget, merge), new Edge(secondTarget, merge),
@@ -1189,11 +1261,15 @@ public sealed class GraphWindowTests
         try
         {
             canvas.ApplyViewport(0, 0, .8);
-            Assert.Contains(canvas.Children.OfType<TextBlock>(), label => label.Text == "выбор · jump");
+            var path = Assert.Single(canvas.Children.OfType<Avalonia.Controls.Shapes.Path>(),
+                item => item.DataContext == canvas.Edges[0] && item.IsHitTestVisible);
+            Assert.Equal(GraphCanvas.GetTransitionCaption(canvas.Edges[0]), ToolTip.GetTip(path));
+            var middleX = (first.RightPoint.X + second.LeftPoint.X) * .4;
+            var middleY = Enumerable.Range(0, 300).First(y => path.Data!.StrokeContains(new Pen(Brushes.Black, 2), new Point(middleX, y)));
             canvas.ApplyViewport(0, 0, .3);
             Assert.DoesNotContain(canvas.Children.OfType<TextBlock>(), label => label.Text == "выбор · jump");
             window.CaptureRenderedFrame()?.Dispose();
-            var edgePoint = canvas.TranslatePoint(new Point(99, 33), window)!.Value;
+            var edgePoint = canvas.TranslatePoint(new Point(middleX * .375, middleY * .375), window)!.Value;
             window.MouseDown(edgePoint, MouseButton.Left);
             window.MouseUp(edgePoint, MouseButton.Left);
             Assert.Same(canvas.Edges[0], canvas.SelectedEdge);

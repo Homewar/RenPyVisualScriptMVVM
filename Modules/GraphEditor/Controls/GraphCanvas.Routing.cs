@@ -17,16 +17,39 @@ public partial class GraphCanvas
     private readonly HashSet<Edge> _selectedRouteEdges = new();
     private static readonly IBrush RouteWarning = Brush.Parse("#FF9A69");
     private static readonly IBrush RouteHandleFill = Brush.Parse("#263342");
+    private const double RouteHandleSpacing = 18;
+    private const double RoutePortClearance = 28;
     private ManualRouteDrag? _routeDrag;
 
-    private sealed record ManualRouteDrag(Edge Edge, GraphRoutePoint[] Points, Point Origin, int First, int Last, bool? Horizontal)
+    private sealed record ManualRouteDrag(StoryEdgeRouter.Connection Connection, Point Exit, Point Entry,
+        GraphRoutePoint[] Points, Point Origin, int First, int Last, bool? Horizontal)
     {
-        public GraphManualEdgeRoute? Preview { get; set; }
+        public Edge Edge => Connection.Edge;
+        public GraphRoutePoint[]? Preview { get; set; }
+        public RouteDragOverlay? Overlay { get; set; }
+        public Point ViewportOffset { get; set; }
+    }
+
+    private sealed class RouteDragOverlay : Control
+    {
+        private static readonly Pen Stroke = new(SelectedEdgeBrush, 2.8);
+        private Geometry? _geometry;
+
+        public void Update(Geometry geometry)
+        {
+            _geometry = geometry;
+            InvalidateVisual();
+        }
+
+        public override void Render(DrawingContext context)
+        {
+            if (_geometry is not null)
+                context.DrawGeometry(null, Stroke, _geometry);
+        }
     }
 
     private GraphManualEdgeRoute? GetManualRoute(Edge edge) =>
-        _routeDrag is { Preview: { } preview } active && active.Edge == edge ? preview
-        : _manualEdgeRoutes.Count > 0 ? _manualEdgeRoutes.GetValueOrDefault(TransitionKey(edge)) : null;
+        _manualEdgeRoutes.Count > 0 ? _manualEdgeRoutes.GetValueOrDefault(TransitionKey(edge)) : null;
 
     private bool IsRouteSelected(Edge edge) => _selectedEdge is not null &&
         (_selectedEdge == edge || _selectedRouteEdges.Contains(edge));
@@ -56,21 +79,13 @@ public partial class GraphCanvas
         var known = Edges.Select(TransitionKey).ToLookup(key => key with { TransitionId = null });
         foreach (var route in routes)
         {
-            if (route?.Key is null || route.Waypoints is null || route.Waypoints.Any(point =>
+            if (route?.Key is null || route.Waypoints is null || route.Waypoints.Length == 0 && !route.IsLocked ||
+                route.Waypoints.Any(point =>
                 point is null || !double.IsFinite(point.X) || !double.IsFinite(point.Y)))
                 continue;
             var key = route.Key.TransitionId is null && known[route.Key].Count() == 1
                 ? known[route.Key].First() : route.Key;
             _manualEdgeRoutes.TryAdd(key, route with { Key = key, Waypoints = route.Waypoints.ToArray() });
-        }
-    }
-
-    private void MoveManualRoute(Edge original, Edge replacement)
-    {
-        if (_manualEdgeRoutes.Remove(TransitionKey(original), out var route))
-        {
-            var key = TransitionKey(replacement);
-            _manualEdgeRoutes.TryAdd(key, route with { Key = key });
         }
     }
 
@@ -82,8 +97,12 @@ public partial class GraphCanvas
         var unique = CanAnnotateTransition(edge);
         var menu = new MenuItem { Header = "Маршрут линии" };
         Add("Добавить путевую точку", unique && manual?.IsLocked != true, () => AddWaypoint(edge, position));
+        var point = manual?.Waypoints.FirstOrDefault(waypoint =>
+            Distance(new Point(waypoint.X, waypoint.Y), position) * _viewportScale <= 10);
+        Add("Удалить путевую точку", unique && point is not null && manual?.IsLocked == false, () =>
+            SetManualRoute(edge, manual!.Waypoints.Where(waypoint => waypoint != point).ToArray(), locked: false));
         Add(manual?.IsLocked == true ? "Снять фиксацию" : "Зафиксировать маршрут", unique, () =>
-            SetManualRoute(edge, manual?.Waypoints ?? EditWaypoints(edge), manual?.IsLocked != true));
+            SetManualRoute(edge, manual?.IsLocked == true ? manual.Waypoints : EditWaypoints(edge), manual?.IsLocked != true));
         Add("Сбросить эту линию", manual is not null, () => ResetManualRoutes([TransitionKey(edge)]));
         Add("Сбросить выделенные линии", Edges.Any(item => IsRouteSelected(item) && GetManualRoute(item) is not null),
             () => ResetManualRoutes(Edges.Where(IsRouteSelected).Select(TransitionKey)));
@@ -103,138 +122,217 @@ public partial class GraphCanvas
         var keys = candidates.Where(_manualEdgeRoutes.ContainsKey).ToArray();
         if (keys.Length == 0)
             return;
-        BeginRegionEdit();
+        BeginRegionEdit("Сбросить ручные маршруты");
         foreach (var key in keys)
             _manualEdgeRoutes.Remove(key);
         NotifyGraphChanged();
         RebuildChildren();
     }
 
-    private void SetManualRoute(Edge edge, GraphRoutePoint[] points, bool locked)
+    private bool SetManualRoute(Edge edge, GraphRoutePoint[] points, bool locked)
     {
         if (!CanAnnotateTransition(edge))
-            return;
+            return false;
         var key = TransitionKey(edge);
-        if (_manualEdgeRoutes.TryGetValue(key, out var before) && before.IsLocked == locked && before.Waypoints.SequenceEqual(points))
-            return;
-        BeginRegionEdit();
-        _manualEdgeRoutes[key] = new GraphManualEdgeRoute(key, points, locked);
+        var before = _manualEdgeRoutes.GetValueOrDefault(key);
+        GraphManualEdgeRoute? route = locked || points.Length > 0 ? new GraphManualEdgeRoute(key, points, locked) : null;
+        if (route is null && before is null || route is not null && before?.IsLocked == locked && before.Waypoints.SequenceEqual(points))
+            return false;
+        BeginRegionEdit(route is null ? "Сбросить ручной маршрут" : "Изменить ручной маршрут");
+        if (route is null)
+            _manualEdgeRoutes.Remove(key);
+        else
+            _manualEdgeRoutes[key] = route;
         NotifyGraphChanged();
         RebuildChildren();
+        return true;
     }
 
-    private (Point Exit, Point Entry) EdgeLeads(Edge edge) =>
-        StoryEdgeRouter.Leads(new StoryEdgeRouter.Connection(edge, _portLayout.Output(edge), _portLayout.Input(edge)), _shownNodes);
+    private StoryEdgeRouter.Connection RouteConnection(Edge edge) =>
+        new(edge, _portLayout.Output(edge), _portLayout.Input(edge));
+
+    private (Point Exit, Point Entry) RouteLeads(StoryEdgeRouter.Connection connection) =>
+        StoryEdgeRouter.Leads(connection, _shownNodes.Concat(_sectionProxies.Values));
+
+    private Point[] EditableChain(Edge edge, Point[] path)
+    {
+        var (exit, entry) = RouteLeads(RouteConnection(edge));
+        exit = ProjectOnSegment(path[0], path[1], exit);
+        entry = ProjectOnSegment(path[^2], path[^1], entry);
+        if (path.Length == 2 && Distance(path[0], exit) > Distance(path[0], entry))
+            exit = entry = path[0] + (Vector)(path[1] - path[0]) / 2;
+        var points = new List<Point> { exit };
+        for (var index = 1; index < path.Length - 1; index++)
+            if (path[index] != points[^1] && (index < path.Length - 2 || path[index] != entry))
+                points.Add(path[index]);
+        points.Add(entry);
+        return points.ToArray();
+    }
 
     private GraphRoutePoint[] EditWaypoints(Edge edge)
     {
-        if (GetManualRoute(edge) is { } manual)
-            return manual.Waypoints;
         if (!_routeCache.Paths.TryGetValue(edge, out var path))
             return [];
-        var (exit, entry) = EdgeLeads(edge);
-        return path.Skip(1).SkipLast(1).Where(point => point != exit && point != entry)
-            .Select(point => new GraphRoutePoint(point.X, point.Y)).ToArray();
+        if (GetManualRoute(edge) is { } manual &&
+            manual.Waypoints.All(point => LocateOnRoute(path, ToWorldPoint(point)).Distance < .001))
+            return manual.Waypoints;
+        return EditableChain(edge, path).Skip(1).SkipLast(1).Select(ToRoutePoint).ToArray();
     }
+
+    private static GraphRoutePoint ToRoutePoint(Point point) => new(point.X, point.Y);
+    private static Point ToWorldPoint(GraphRoutePoint point) => new(point.X, point.Y);
 
     private void AddWaypoint(Edge edge, Point click)
     {
-        if (!_shownEdges.Contains(edge))
+        if (!_routeCache.Paths.TryGetValue(edge, out var path))
+            return;
+        var chain = EditableChain(edge, path);
+        var (point, distance, _) = LocateOnRoute(chain, click);
+        if (point == chain[0] || point == chain[^1])
             return;
         var points = EditWaypoints(edge).ToList();
-        var path = _routeCache.Paths[edge];
-        var (chosen, distance) = Locate(click);
-        var (exit, entry) = EdgeLeads(edge);
-        var (_, exitDistance) = Locate(exit);
-        var (_, entryDistance) = Locate(entry);
-        if (distance < exitDistance)
-            (chosen, distance) = (exit, exitDistance);
-        else if (distance > entryDistance)
-            (chosen, distance) = (entry, entryDistance);
-        var index = points.FindIndex(point => Locate(new Point(point.X, point.Y)).Along > distance);
-        if (!points.Any(point => Distance(new Point(point.X, point.Y), chosen) < .001))
-        {
-            points.Insert(index < 0 ? points.Count : index, new GraphRoutePoint(chosen.X, chosen.Y));
-            SetManualRoute(edge, points.ToArray(), locked: false);
-        }
-
-        (Point Point, double Along) Locate(Point point)
-        {
-            var nearest = path[0];
-            var best = double.PositiveInfinity;
-            var along = 0d;
-            var start = 0d;
-            for (var i = 1; i < path.Length; i++)
-            {
-                var a = path[i - 1];
-                var b = path[i];
-                var candidate = new Point(Math.Clamp(point.X, Math.Min(a.X, b.X), Math.Max(a.X, b.X)),
-                    Math.Clamp(point.Y, Math.Min(a.Y, b.Y), Math.Max(a.Y, b.Y)));
-                var separation = Distance(candidate, point);
-                if (separation < best)
-                    (nearest, best, along) = (candidate, separation, start + Distance(a, candidate));
-                start += Distance(a, b);
-            }
-            return (nearest, along);
-        }
+        if (points.Any(waypoint => Distance(ToWorldPoint(waypoint), point) < .001))
+            return;
+        var index = points.FindIndex(waypoint => LocateOnRoute(chain, ToWorldPoint(waypoint)).Along > distance);
+        points.Insert(index < 0 ? points.Count : index, ToRoutePoint(point));
+        SetManualRoute(edge, points.ToArray(), locked: false);
     }
+
+    private static (Point Position, double Along, double Distance) LocateOnRoute(Point[] path, Point point)
+    {
+        var nearest = path[0];
+        var best = double.PositiveInfinity;
+        var along = 0d;
+        var start = 0d;
+        for (var index = 1; index < path.Length; index++)
+        {
+            var a = path[index - 1];
+            var b = path[index];
+            var candidate = ProjectOnSegment(a, b, point);
+            var separation = Distance(candidate, point);
+            if (separation < best)
+                (nearest, best, along) = (candidate, separation, start + Distance(candidate, a));
+            start += Distance(b, a);
+        }
+        return (nearest, along, best);
+    }
+
+    private static Point ProjectOnSegment(Point a, Point b, Point point) =>
+        new(Math.Clamp(point.X, Math.Min(a.X, b.X), Math.Max(a.X, b.X)),
+            Math.Clamp(point.Y, Math.Min(a.Y, b.Y), Math.Max(a.Y, b.Y)));
 
     private void DrawManualRouteControls()
     {
-        if (_selectedEdge is not { } edge || HasSectionPort(edge) || !_drawnEdges.ContainsKey(edge) || !CanAnnotateTransition(edge) ||
-            _isViewportNavigating || Detail == CardDetail.Silhouette || GetManualRoute(edge)?.IsLocked == true)
+        if (_selectedEdge is not { } edge || _routeDrag is not null || HasSectionPort(edge) || _isViewportNavigating ||
+            !_drawnEdges.TryGetValue(edge, out var path) || !CanAnnotateTransition(edge) || GetManualRoute(edge)?.IsLocked == true)
             return;
-        var waypoints = EditWaypoints(edge);
-        var (exit, entry) = EdgeLeads(edge);
-        GraphRoutePoint[] chain = [new(exit.X, exit.Y), .. waypoints, new(entry.X, entry.Y)];
+        var chain = EditableChain(edge, path);
+        var points = chain.Select(ToRoutePoint).ToArray();
+        var viewport = WorldViewport;
+        var startPort = ToScreen(path[0]);
+        var endPort = ToScreen(path[^1]);
+        var occupied = new List<Point>();
+        var segments = new List<(int Index, Point Center, double Length, bool Horizontal)>();
         for (var index = 1; index < chain.Length; index++)
         {
-            var a = chain[index - 1];
-            var b = chain[index];
-            if ((a.X != b.X && a.Y != b.Y) || Distance(new Point(a.X, a.Y), new Point(b.X, b.Y)) * _viewportScale < 22)
+            var start = chain[index - 1];
+            var end = chain[index];
+            var horizontal = start.Y == end.Y;
+            var axis = horizontal ? start.Y : start.X;
+            var first = horizontal ? start.X : start.Y;
+            var last = horizontal ? end.X : end.Y;
+            var low = Math.Max(Math.Min(first, last), horizontal ? viewport.Left : viewport.Top);
+            var high = Math.Min(Math.Max(first, last), horizontal ? viewport.Right : viewport.Bottom);
+            if (low > high || axis < (horizontal ? viewport.Top : viewport.Left) ||
+                              axis > (horizontal ? viewport.Bottom : viewport.Right))
                 continue;
-            DrawHandle(new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2), chain, index - 1, index, a.Y == b.Y, null);
+            var center = (low + high) / 2;
+            segments.Add((index, horizontal ? new Point(center, axis) : new Point(axis, center), high - low, horizontal));
         }
-        if (GetManualRoute(edge) is not null)
-            for (var index = 0; index < waypoints.Length; index++)
-                DrawHandle(new Point(waypoints[index].X, waypoints[index].Y), waypoints, index, index, null, index);
+        foreach (var segment in segments.Where(segment => segment.Length * _viewportScale >= 2 * RouteHandleSpacing)
+                     .OrderByDescending(segment => segment.Length))
+            DrawHandle(segment.Center, points, segment.Index - 1, segment.Index, segment.Horizontal);
 
-        void DrawHandle(Point world, GraphRoutePoint[] points, int first, int last, bool? horizontal, int? remove)
+        if (occupied.Count == 0 && segments.Count > 0)
+        {
+            var longest = segments.OrderByDescending(segment => ClearsPorts(ToScreen(segment.Center)))
+                .ThenByDescending(segment => segment.Length).First();
+            DrawHandle(longest.Center, points, longest.Index - 1, longest.Index, longest.Horizontal, allowNearPort: true);
+        }
+
+        if (GetManualRoute(edge) is { } manual)
+        {
+            for (var index = 0; index < manual.Waypoints.Length; index++)
+            {
+                var point = ToWorldPoint(manual.Waypoints[index]);
+                if (LocateOnRoute(path, point).Distance < .001)
+                    DrawHandle(point, manual.Waypoints, index, index, null);
+            }
+        }
+
+        bool ClearsPorts(Point screen) =>
+            Distance(screen, startPort) >= RoutePortClearance && Distance(screen, endPort) >= RoutePortClearance;
+
+        void DrawHandle(Point world, GraphRoutePoint[] anchors, int first, int last, bool? horizontal, bool allowNearPort = false)
         {
             var center = ToScreen(world);
-            if (!_viewportScreenRect.Inflate(10).Contains(center))
+            if (!_viewportScreenRect.Inflate(10).Contains(center) ||
+                occupied.Any(other => Distance(center, other) < RouteHandleSpacing) ||
+                !allowNearPort && !ClearsPorts(center))
                 return;
+            occupied.Add(center);
             var handle = new Rectangle
             {
-                Width = horizontal is null ? 10 : 8, Height = horizontal is null ? 10 : 8,
+                Width = horizontal is null ? 10 : 9, Height = horizontal is null ? 10 : 9,
                 Fill = RouteHandleFill, Stroke = SelectedEdgeBrush, StrokeThickness = 1.5,
-                RadiusX = horizontal is null ? 4 : 0, RadiusY = horizontal is null ? 4 : 0
+                RadiusX = horizontal is null ? 5 : 0, RadiusY = horizontal is null ? 5 : 0
             };
-            ToolTip.SetTip(handle, horizontal is null
-                ? "Путевая точка. ПКМ удаляет её." : "Перетащите сегмент перпендикулярно линии. ПКМ убирает его ручные точки.");
+            ToolTip.SetTip(handle, horizontal is null ? "Путевая точка. ПКМ открывает команды маршрута."
+                : "Перетащите ручку перпендикулярно сегменту.");
+            handle.ContextRequested += (_, e) =>
+            {
+                ShowEdgeContextMenu(edge, world);
+                e.Handled = true;
+            };
             handle.PointerPressed += (_, e) =>
             {
-                var button = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
-                if (button == PointerUpdateKind.RightButtonPressed && remove is { } point)
-                {
-                    SetManualRoute(edge, waypoints.Where((_, index) => index != point).ToArray(), locked: false);
-                    e.Handled = true;
-                }
-                else if (button == PointerUpdateKind.RightButtonPressed && GetManualRoute(edge) is not null)
-                {
-                    SetManualRoute(edge, waypoints.Where((_, index) => index < first - 1 || index > last - 1).ToArray(), locked: false);
-                    e.Handled = true;
-                }
-                else if (button == PointerUpdateKind.LeftButtonPressed && _gesturePointer is null)
-                {
-                    Focus();
-                    _routeDrag = new ManualRouteDrag(edge, points, ToWorld(e.GetPosition(this)), first, last, horizontal);
-                    TrackPointer(e.Pointer, MouseButton.Left, e.GetPosition(this));
-                    e.Handled = true;
-                }
+                if (e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
+                    _gesturePointer is not null)
+                    return;
+                Focus();
+                var connection = RouteConnection(edge);
+                var (exit, entry) = RouteLeads(connection);
+                var screen = e.GetPosition(this);
+                _routeDrag = new ManualRouteDrag(connection, exit, entry, anchors, ToWorld(screen), first, last, horizontal);
+                TrackPointer(e.Pointer, MouseButton.Left, screen);
+                RenderFrame();
+                e.Handled = true;
             };
             Place(handle, center.X - handle.Width / 2, center.Y - handle.Height / 2);
         }
+    }
+
+    private void DrawManualRoutePreview()
+    {
+        if (_routeDrag is not { } drag)
+            return;
+        drag.Overlay = new RouteDragOverlay
+        {
+            Width = _viewportScreenRect.Width, Height = _viewportScreenRect.Height, IsHitTestVisible = false
+        };
+        drag.ViewportOffset = _viewportOffset;
+        UpdateRouteOverlay(drag);
+        Children.Add(drag.Overlay);
+    }
+
+    private void UpdateRouteOverlay(ManualRouteDrag drag)
+    {
+        var path = drag.Preview is { } preview
+            ? StoryEdgeRouter.PreviewManual(drag.Connection, drag.Exit, drag.Entry, preview)
+            : _routeCache.Paths.GetValueOrDefault(drag.Edge);
+        if (path is not null && drag.Overlay is { } overlay)
+            overlay.Update(CreateRoundedPathGeometry(path.Select(ToScreen).ToList(),
+                Math.Min(10, StoryEdgeRouter.ObstaclePadding * _viewportScale)));
     }
 
     private void UpdateManualRouteDrag(Point world)
@@ -242,11 +340,13 @@ public partial class GraphCanvas
         var drag = _routeDrag!;
         var dx = drag.Horizontal == true ? 0 : world.X - drag.Origin.X;
         var dy = drag.Horizontal == false ? 0 : world.Y - drag.Origin.Y;
-        var next = drag.Points.Select((point, index) => index < drag.First || index > drag.Last
+        var next = dx == 0 && dy == 0 ? null : drag.Points.Select((point, index) => index < drag.First || index > drag.Last
             ? point : new GraphRoutePoint(point.X + dx, point.Y + dy)).ToArray();
-        drag.Preview = dx == 0 && dy == 0 ? null : new GraphManualEdgeRoute(TransitionKey(drag.Edge), next);
-        PrepareConnectionDisplay();
-        RenderFrame();
+        drag.Preview = next;
+        if (drag.ViewportOffset != _viewportOffset)
+            RenderFrame();
+        else
+            UpdateRouteOverlay(drag);
     }
 
     private void FinishManualRouteDrag()
@@ -254,8 +354,15 @@ public partial class GraphCanvas
         var drag = _routeDrag;
         _routeDrag = null;
         if (drag?.Preview is { } preview)
-            SetManualRoute(drag.Edge, preview.Waypoints, preview.IsLocked);
-        RebuildChildren();
+        {
+            var path = StoryEdgeRouter.PreviewManual(drag.Connection, drag.Exit, drag.Entry, preview);
+            var retained = preview.Distinct().Where(point =>
+                LocateOnRoute(path, ToWorldPoint(point)).Distance < .001 && ToWorldPoint(point) != drag.Exit &&
+                ToWorldPoint(point) != drag.Entry).ToArray();
+            if (SetManualRoute(drag.Edge, retained, locked: false))
+                return;
+        }
+        RenderFrame();
     }
 
     private void DrawUnresolvedRoutes()

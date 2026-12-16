@@ -5,29 +5,31 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Services;
 
 internal sealed class GraphHistory<T> where T : class
 {
-    private readonly Stack<T> _undo = new();
-    private readonly Stack<T> _redo = new();
+    private readonly List<T> _entries = new();
 
-    public int Position => _undo.Count;
-    public bool CanRedo => _redo.Count > 0;
+    public int Position { get; private set; }
+    public IReadOnlyList<T> Entries => _entries;
 
     public void Add(T entry)
     {
-        _undo.Push(entry);
-        _redo.Clear();
+        ForgetRedo();
+        _entries.Add(entry);
+        Position++;
     }
 
-    public void ForgetRedo() => _redo.Clear();
+    public void ForgetRedo() => _entries.RemoveRange(Position, _entries.Count - Position);
 
-    public TResult? Replay<TResult>(bool redo, Func<T, TResult> apply) where TResult : class
+    public IEnumerable<T> Steps(int from, int target)
     {
-        var source = redo ? _redo : _undo;
-        var destination = redo ? _undo : _redo;
-        if (!source.TryPeek(out var entry))
-            return null;
-        var result = apply(entry);
-        source.Pop();
-        destination.Push(entry);
-        return result;
+        if (from < 0 || from > _entries.Count || target < 0 || target > _entries.Count)
+            throw new ArgumentOutOfRangeException(nameof(target));
+        if (target > from)
+            for (var index = from; index < target; index++)
+                yield return _entries[index];
+        else
+            for (var index = from - 1; index >= target; index--)
+                yield return _entries[index];
     }
+
+    public void MoveTo(int target) => Position = target;
 }

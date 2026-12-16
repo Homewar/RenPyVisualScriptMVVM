@@ -72,7 +72,7 @@ public partial class GraphCanvas
         return true;
     }
 
-    private ChapterNavigationState? CaptureChapterNavigation() => _activeGroupId is { } active
+    internal ChapterNavigationState? CaptureChapterNavigation() => _activeGroupId is { } active
         ? new ChapterNavigationState(active, _chapterFrames.Reverse().Select(frame =>
             new ChapterViewFrame(frame.Chapter, frame.Document, frame.Isolated?.ToArray(), frame.Selected,
                 frame.Primary, frame.Offset.X, frame.Offset.Y, frame.Scale)).ToArray(),

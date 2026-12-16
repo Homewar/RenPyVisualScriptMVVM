@@ -15,7 +15,7 @@ public sealed record LabelDeletion(string Path, int Line, string Name);
 public sealed record ScriptRename(string SourcePath, string TargetPath);
 public sealed record JumpRetarget(string Path, int Line, string OldTarget, string NewTarget);
 
-public static class GraphRpyExporter
+public static partial class GraphRpyExporter
 {
     private static readonly Regex NewLabel = new(@"^[\p{L}_][\p{L}\p{Nd}_]*$");
     private static readonly Regex ScopeSensitive = new(@"\blabel\s|\b(?:call|jump)\s+\.|\b(?:jump|call)\s+expression\b");
@@ -155,21 +155,7 @@ public static class GraphRpyExporter
         var patches = changes.Select(pair =>
         {
             var document = documents[pair.Key];
-            var text = document.Text;
-            var edits = pair.Value.Select((edit, order) => (edit, order)).OrderByDescending(item => item.edit.Start)
-                .ThenByDescending(item => item.edit.End).ThenByDescending(item => item.order);
-            var boundary = text.Length;
-            foreach (var (edit, _) in edits)
-            {
-                if (edit.End > boundary)
-                    throw new InvalidOperationException($"{document.Path}: overlapping operations. Save the changes separately.");
-                text = text[..edit.Start] + edit.Text + text[edit.End..];
-                boundary = edit.Start;
-            }
-            var content = document.Encode(text);
-            if (!new ScriptDocument(document.Path, content).HasCompleteLexing)
-                throw new InvalidOperationException($"Cannot verify script syntax: {document.Path}");
-            return new ScriptPatch(document.Path, snapshot.Documents.Contains(document) ? document.Hash : null, content, document.Text, text);
+            return BuildPatch(document, pair.Value, snapshot.Documents.Contains(document));
         }).ToArray();
 
         var plan = patches.ToList();
@@ -202,6 +188,25 @@ public static class GraphRpyExporter
             EnsureAppendSafe(target);
             Add(target.Path, target.Text.Length, target.Text.Length, target.Newline + target.Newline + block);
         }
+    }
+
+    private static ScriptPatch BuildPatch(ScriptDocument document, List<(int Start, int End, string Text)> changes, bool existed)
+    {
+        var text = document.Text;
+        var edits = changes.Select((edit, order) => (edit, order)).OrderByDescending(item => item.edit.Start)
+            .ThenByDescending(item => item.edit.End).ThenByDescending(item => item.order);
+        var boundary = text.Length;
+        foreach (var (edit, _) in edits)
+        {
+            if (edit.End > boundary)
+                throw new InvalidOperationException($"{document.Path}: overlapping operations. Save the changes separately.");
+            text = text[..edit.Start] + edit.Text + text[edit.End..];
+            boundary = edit.Start;
+        }
+        var content = document.Encode(text);
+        if (!new ScriptDocument(document.Path, content).HasCompleteLexing)
+            throw new InvalidOperationException($"Cannot verify script syntax: {document.Path}");
+        return new ScriptPatch(document.Path, existed ? document.Hash : null, content, document.Text, text);
     }
 
     public static IReadOnlyList<ScriptPatch> PlanMerge(string root, ProjectStructureSnapshot snapshot,

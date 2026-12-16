@@ -85,17 +85,6 @@ public partial class GraphCanvas
         return true;
     }
 
-    private void MoveTransitionComment(Edge original, Edge replacement)
-    {
-        if (!CanAnnotateTransition(original))
-            return;
-        var key = TransitionKey(original);
-        var index = _transitionComments.FindIndex(item => item.Key == key);
-        var updated = TransitionKey(replacement);
-        if (index >= 0 && !_transitionComments.Any(item => item.Key == updated))
-            _transitionComments[index] = _transitionComments[index] with { Key = updated };
-    }
-
     public void LoadTransitionComments(IEnumerable<GraphTransitionComment> comments)
     {
         _transitionComments.Clear();

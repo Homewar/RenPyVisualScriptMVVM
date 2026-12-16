@@ -14,6 +14,13 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Models
         public double Height { get; set; } = 120;
         public string Text { get; set; } = "New note";
         public string? Color { get; set; }
+        public string Description { get; set; } = "";
+        public Guid? RegionId { get; set; }
+        public GraphTransitionKey? Transition { get; set; }
+        public double FallbackX { get; set; }
+        public double FallbackY { get; set; }
+        public bool Collapsed { get; set; }
+        public bool Emphasized { get; set; }
 
         internal GraphNote Copy()
         {

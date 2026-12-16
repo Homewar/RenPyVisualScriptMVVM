@@ -25,7 +25,7 @@ public partial class GraphCanvas
     internal event Action<GraphFileRegion>? ChangeSectionFileRequested;
     internal event Action<GraphFileRegion>? RevealFileRequested;
     internal event Action<GraphFileRegion>? ResizeRegionRequested;
-    internal event Action<Node[], GraphFileRegion>? MoveSectionNodesRequested;
+    internal event Action<Node[], GraphFileRegion, GeometryPlan?>? MoveSectionNodesRequested;
     public List<Node> DeletedScriptNodes { get; } = new();
 
     public bool ShowFileFrames { get; set; } = true;
@@ -43,13 +43,31 @@ public partial class GraphCanvas
         message = null;
         if (Nodes.Count == 0 || IsGeometryGesture)
             return false;
-        if (!StoryGlobalLayout.TryPlan(Nodes, Edges, Regions, GetManualRoute, byFile, out var planned, out message))
+        if (!StoryGlobalLayout.TryPlan(Nodes, Edges, Regions, GetManualRoute, byFile, out var planned, out message,
+                remember ? region => !IsFolded(region) && !Notes.Any(note => note.RegionId == region.SectionId) : null))
             return false;
         var plan = planned!;
         if (remember)
-            BeginRegionEdit();
+        {
+            BeginRegionEdit(byFile ? "Разложить граф по файлам" : "Разложить граф по ходу сюжета");
+            // Waypoints are absolute. Keep a rigidly translated route, but rebuild
+            // unlocked bends when the relative positions of its endpoints change.
+            foreach (var edge in Edges.DistinctBy(TransitionKey))
+            {
+                if (GetManualRoute(edge) is not { IsLocked: false } route)
+                    continue;
+                var from = plan.Positions[edge.DisplayStart] - edge.DisplayStart.Position;
+                var to = plan.Positions[edge.End] - edge.End.Position;
+                if (from != to)
+                    _manualEdgeRoutes.Remove(route.Key);
+                else if (from != default)
+                    _manualEdgeRoutes[route.Key] = route with { Waypoints = route.Waypoints
+                        .Select(p => new GraphRoutePoint(p.X + from.X, p.Y + from.Y)).ToArray() };
+            }
+        }
         StopGeometryAnimation();
         StoryFlowLayout = !byFile;
+        Regions.RemoveAll(region => !plan.Frames.ContainsKey(region));
         Regions.AddRange(plan.NewSections);
         foreach (var (node, position) in plan.Positions)
         {
@@ -80,9 +98,10 @@ public partial class GraphCanvas
         var locked = nodes.Where(IsFixedForArrangement).ToDictionary(node => node, node => node.Position);
         if (locked.Count == nodes.Length)
             return false;
-        BeginRegionEdit();
+        BeginRegionEdit(byFile ? "Разложить текущий файл" : "Разложить выделение");
         var anchor = new Point(nodes.Min(node => node.X), nodes.Min(node => node.Y));
-        StoryGraphLayout.ArrangeFlow(nodes, Edges.Where(edge => members.Contains(edge.Start) && members.Contains(edge.End)).ToArray());
+        StoryGraphLayout.ArrangeFlow(nodes, Edges.Where(edge => members.Contains(edge.Start) && members.Contains(edge.End)).ToArray(),
+            _portLayout, locked.ContainsKey);
         var offset = anchor - new Point(nodes.Min(node => node.X), nodes.Min(node => node.Y));
         foreach (var node in nodes)
             (node.X, node.Y) = (node.X + offset.X, node.Y + offset.Y);
@@ -124,7 +143,7 @@ public partial class GraphCanvas
 
     public bool SetSelectionPositionLocked(bool locked)
     {
-        var changed = _selectedNodes.Where(node => !IsDerivedNode(node) && node.IsPositionLocked != locked).ToArray();
+        var changed = _selectedNodes.Where(node => node.IsPositionLocked != locked).ToArray();
         if (changed.Length == 0)
             return false;
         BeginRegionEdit();
@@ -137,27 +156,9 @@ public partial class GraphCanvas
 
     public bool OrganizeSelection(bool distribute)
     {
-        var nodes = _selectedNodes.OrderBy(node => node.X).ThenBy(node => node.Y).ToArray();
-        if (nodes.Length < (distribute ? 3 : 2))
+        if (SelectedCardCount < (distribute ? 3 : 2))
             return false;
-
-        BeginRegionEdit();
-        if (distribute)
-        {
-            var step = (nodes[^1].X - nodes[0].X) / (nodes.Length - 1);
-            for (var index = 1; index < nodes.Length - 1; index++)
-                if (!IsFixedForArrangement(nodes[index]))
-                    nodes[index].X = nodes[0].X + index * step;
-        }
-        else
-        {
-            var y = _selectedNode?.Y ?? nodes[0].Y;
-            foreach (var node in nodes.Where(node => !IsFixedForArrangement(node)))
-                node.Y = y;
-        }
-        FitFileFrames(reset: false);
-        NotifyGraphChanged();
-        RebuildChildren();
+        AlignSelection(distribute ? Alignment.Horizontal : Alignment.Middle);
         return true;
     }
 
@@ -165,8 +166,9 @@ public partial class GraphCanvas
     private Rect _regionStart;
     private Point _regionPointer;
     private const double ResizeGripSize = 18;
-    private Cursor? _regionResizeCursor;
-    private bool _resizeRegion;
+    private Cursor? _downRightResizeCursor;
+    private Cursor? _downLeftResizeCursor;
+    private StoryGeometry.ResizeCorner? _resizeCorner;
     private RegionState? _preDrag;
 
     internal static Rect RegionBounds(GraphFileRegion region) => new(region.X, region.Y, region.Width, region.Height);
@@ -189,29 +191,38 @@ public partial class GraphCanvas
     internal static void SetRegionBounds(GraphFileRegion region, Rect bounds) =>
         (region.X, region.Y, region.Width, region.Height) = (bounds.X, bounds.Y, bounds.Width, bounds.Height);
 
-    private bool IsResizeGrip(GraphFileRegion region, Point point)
+    private StoryGeometry.ResizeCorner? ResizeCornerAt(GraphFileRegion region, Point point)
     {
         var bounds = RegionBounds(region);
-        var size = ResizeGripSize / _viewportScale;
-        return !IsFolded(region) && bounds.Contains(point) && point.X >= bounds.Right - size && point.Y >= bounds.Bottom - size;
+        if (region.IsPositionLocked || IsFolded(region) || !bounds.Contains(point))
+            return null;
+        var size = Math.Min(ResizeGripSize / _viewportScale, Math.Min(bounds.Width, bounds.Height) / 2);
+        var left = point.X <= bounds.Center.X;
+        var top = point.Y <= bounds.Center.Y;
+        if (Math.Abs(point.X - (left ? bounds.Left : bounds.Right)) > size ||
+            Math.Abs(point.Y - (top ? bounds.Top : bounds.Bottom)) > size)
+            return null;
+        return new StoryGeometry.ResizeCorner(left, top);
     }
 
     private void UpdateRegionCursor(Point point)
     {
-        var resizing = _dragRegion is not null
-            ? _resizeRegion
+        var corner = _dragRegion is not null
+            ? _resizeCorner
             : _draggingNode is null && _draggingNote is null && !_isPanning &&
-              RegionAt(point) is { } region && IsResizeGrip(region, point) &&
-              !HitTestNode(point, out _) && !HitTestNote(point, out _);
-        if (resizing)
-            Cursor = _regionResizeCursor ??= new Cursor(StandardCursorType.BottomRightCorner);
+              RegionAt(point) is { } region && !HitTestNode(point, out _) && !HitTestNote(point, out _)
+                ? ResizeCornerAt(region, point) : null;
+        if (corner is { } grip)
+            Cursor = grip.Left == grip.Top
+                ? _downRightResizeCursor ??= new Cursor(StandardCursorType.BottomRightCorner)
+                : _downLeftResizeCursor ??= new Cursor(StandardCursorType.BottomLeftCorner);
         else
             ClearRegionCursor();
     }
 
     private void ClearRegionCursor()
     {
-        if (_regionResizeCursor is not null && Cursor == _regionResizeCursor)
+        if (Cursor is { } cursor && (cursor == _downRightResizeCursor || cursor == _downLeftResizeCursor))
             ClearValue(CursorProperty);
     }
 
@@ -251,16 +262,8 @@ public partial class GraphCanvas
                 Fill = new SolidColorBrush(color, highlight ? .34 : .22), IsHitTestVisible = false
             };
             Place(band, origin.X, origin.Y);
-            var grip = new Polyline
-            {
-                Points = new[] { new Point(2, ResizeGripSize - 2), new Point(ResizeGripSize - 2, ResizeGripSize - 2),
-                    new Point(ResizeGripSize - 2, 2) },
-                Stroke = Brushes.White,
-                StrokeThickness = 2,
-                IsHitTestVisible = false
-            };
-            if (!IsFolded(region))
-                Place(grip, origin.X + width - ResizeGripSize, origin.Y + height - ResizeGripSize);
+            if (!region.IsPositionLocked && !IsFolded(region))
+                DrawResizeGrips(origin, width, height);
             var file = System.IO.Path.GetFileName(region.Path);
             var status = region.Missing ? " · отсутствует" : region.PendingCreate ? " · новый" : "";
             if (IsFolded(region))
@@ -269,7 +272,8 @@ public partial class GraphCanvas
                 status += $" → {renamed}";
             if (assigned[region.SectionId].Any(node => node.SourceDocumentId != region.DocumentId))
                 status += " · изменён";
-            var warning = region.Diagnostic is not null || assigned[region.SectionId].Any(node => node.UnconnectedOutputs.Count > 0);
+            var warning = region.Diagnostic is not null || _warningSections.Contains(region.SectionId) ||
+                assigned[region.SectionId].Any(node => node.UnconnectedOutputs.Count > 0);
             var summary = new TextBlock
             {
                 Text = warning ? $"{count}  ⚠" : count.ToString(),
@@ -307,6 +311,31 @@ public partial class GraphCanvas
         }
     }
 
+    private void DrawResizeGrips(Point origin, double width, double height)
+    {
+        var length = Math.Min(ResizeGripSize, Math.Min(width, height) / 2) - 4;
+        if (length < 2)
+            return;
+        var geometry = new StreamGeometry();
+        using (var context = geometry.Open())
+        {
+            DrawCorner(2, 2, 1, 1);
+            DrawCorner(width - 2, 2, -1, 1);
+            DrawCorner(2, height - 2, 1, -1);
+            DrawCorner(width - 2, height - 2, -1, -1);
+
+            void DrawCorner(double x, double y, int horizontal, int vertical)
+            {
+                context.BeginFigure(new Point(x + horizontal * length, y), false);
+                context.LineTo(new Point(x, y));
+                context.LineTo(new Point(x, y + vertical * length));
+                context.EndFigure(false);
+            }
+        }
+        Place(new Path { Data = geometry, Stroke = Brushes.White, StrokeThickness = 2, IsHitTestVisible = false },
+            origin.X, origin.Y);
+    }
+
     private bool BeginRegionDrag(Point point)
     {
         if (HitTestNode(point, out _) || HitTestNote(point, out _))
@@ -314,8 +343,8 @@ public partial class GraphCanvas
         var region = RegionAt(point);
         if (region is null)
             return false;
-        _resizeRegion = IsResizeGrip(region, point);
-        if (!_resizeRegion && point.Y > region.Y + 32)
+        _resizeCorner = ResizeCornerAt(region, point);
+        if (_resizeCorner is null && point.Y > region.Y + 32)
             return false;
         _dragRegion = region;
         _regionStart = RegionBounds(region);
@@ -331,12 +360,11 @@ public partial class GraphCanvas
         var cards = new Dictionary<Node, Rect>();
         Size? minimum = null;
         Rect bounds;
-        if (_resizeRegion)
+        if (_resizeCorner is { } corner)
         {
-            minimum = new Size(Math.Max(StoryGeometry.MinimumWidth, _regionStart.Width + delta.X),
-                Math.Max(StoryGeometry.MinimumHeight, _regionStart.Height + delta.Y));
+            minimum = corner.RequestedSize(_regionStart, delta);
             bounds = StoryGeometry.Resize(_regionStart, minimum.Value,
-                Nodes.Where(node => node.AssignedSection == region.SectionId).Select(GetNodeRect));
+                Nodes.Where(node => node.AssignedSection == region.SectionId).Select(GetNodeRect), corner);
         }
         else
         {
@@ -344,7 +372,7 @@ public partial class GraphCanvas
             MoveChildren(region, delta, cards);
         }
 
-        var direction = _resizeRegion ? Growth(_regionStart, bounds) : delta;
+        var direction = _resizeCorner is not null ? Growth(_regionStart, bounds) : delta;
         var plan = PlanSections(cards, new() { [region] = bounds }, StoryGeometry.Axis.From(direction), out var error);
         SetGeometryPreview(plan is null ? null : plan with { ManualMinimum = minimum }, error);
     }
@@ -352,6 +380,7 @@ public partial class GraphCanvas
     public void CancelFileDrag()
     {
         _dragRegion = null;
+        _resizeCorner = null;
         _draggingNode = null;
         _preDrag = null;
         ClearGeometryPreview();
@@ -383,7 +412,7 @@ public partial class GraphCanvas
         foreach (var region in Regions.Where(item => !item.Hidden && !item.Missing))
         {
             var item = new MenuItem { Header = SectionCaption(region) };
-            item.Click += (_, _) => MoveSectionNodesRequested?.Invoke(nodes.ToArray(), region);
+            item.Click += (_, _) => MoveSectionNodesRequested?.Invoke(nodes.ToArray(), region, null);
             menu.Items.Add(item);
         }
         return menu;
@@ -461,6 +490,7 @@ public partial class GraphCanvas
                 }
             }
             Add("Изменить цвет", () => EditRegionColorRequested?.Invoke(region));
+            Add("Добавить комментарий", () => AddAttachedNote(region.SectionId, null, DisplayRegionBounds(region).TopRight));
             Add("Подогнать под содержимое", () => FitRegionToContent(region));
             Add("Задать размер…", () => ResizeRegionRequested?.Invoke(region));
             Add(region.IsPositionLocked ? "Открепить область" : "Закрепить область", () =>
@@ -478,7 +508,12 @@ public partial class GraphCanvas
                     SelectionMode.Replace);
             });
             if (!region.Missing)
+            {
                 Add("Отделить выделенные узлы", () => SplitVisualSection(region));
+                Add("Копировать область", () => SectionClipboardRequested?.Invoke(ClipboardCommand.Copy, region));
+                Add("Вырезать область…", () => SectionClipboardRequested?.Invoke(ClipboardCommand.Cut, region));
+                Add("Дублировать область", () => SectionClipboardRequested?.Invoke(ClipboardCommand.Duplicate, region));
+            }
             if (!region.PendingCreate && !region.Missing)
                 Add("Удалить физический файл…", () => DeleteFileRequested?.Invoke(region));
             Add("Удалить визуальную область", () =>
@@ -499,13 +534,14 @@ public partial class GraphCanvas
                 RebuildChildren();
             });
         }
-        Add("Создать узел", () => AddNewNode(point));
+        var targetRegion = RegionAt(point);
+        Add("Добавить заметку", () => AddNewNote(point));
+        Add("Создать Label…", () => NodeCreationRequested?.Invoke(point, targetRegion, false));
+        Add("Создать Python…", () => NodeCreationRequested?.Invoke(point, targetRegion, true));
         var suggested = new Rect(point, new Size(360, 200));
         Add("Создать файловую область", () => FileRegionRequested?.Invoke(true, suggested, []));
         Add("Добавить существующий файл", () => FileRegionRequested?.Invoke(false, suggested, []));
-        _activeContextMenu = menu;
-        menu.Closed += (_, _) => { if (_activeContextMenu == menu) _activeContextMenu = null; };
-        menu.Open(this);
+        OpenGraphContextMenu(menu);
     }
 
     private void SplitVisualSection(GraphFileRegion source)

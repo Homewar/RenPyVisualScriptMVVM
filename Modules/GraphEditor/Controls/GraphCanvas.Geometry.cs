@@ -21,6 +21,9 @@ public partial class GraphCanvas
     private string? _geometryError;
     private Node[] _draggedCards = [];
     private GraphFileRegion? _splitSection;
+    private GraphFileRegion? _dropSection;
+    private Node[]? _dropMembers;
+    private Rect[] _dragTransitCards = [];
     private KeyModifiers _geometryModifiers;
     private const double GeometryAnimationMs = 130;
     private readonly DispatcherTimer _geometryTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
@@ -30,7 +33,7 @@ public partial class GraphCanvas
     private static readonly IBrush GeometryPreviewFill = Brush.Parse("#2878ADEC");
 
     internal bool IsGeometryGesture => _draggingNode is not null || _dragRegion is not null || _routeDrag is not null ||
-        _sectionDrawStart is not null;
+        _sectionDrawStart is not null || _dragGroup is not null || _wirePort is not null && _gesturePointer is not null;
     internal event Action<string>? GeometryRejected;
     internal event Action? GeometryChanged;
 
@@ -55,26 +58,100 @@ public partial class GraphCanvas
 
     private void PreviewNodeDrag(Point world)
     {
+        _dropSection = null;
+        _dragTransitCards = [];
         var target = new Point(world.X - _dragOffset.X, world.Y - _dragOffset.Y);
         if (SnapToGrid)
             target = new Point(Math.Round(target.X / GridSpacing) * GridSpacing, Math.Round(target.Y / GridSpacing) * GridSpacing);
-        var delta = (Vector)(target - _draggingNode!.Position);
+        var delta = SnapDragToItems((Vector)(target - _draggingNode!.Position));
         var cards = _draggedCards.ToDictionary(node => node, node => StoryGeometry.Move(node.Bounds, delta));
-        if (_draggedCards.Any(node => node.IsPositionLocked))
+        if (_draggedCards.Any(IsFixedForArrangement))
             SetGeometryPreview(null, "В выделении есть закреплённые узлы.");
         else if (_geometryModifiers.HasFlag(KeyModifiers.Alt))
             PreviewSplit(cards);
+        else if (_draggedCards.Length == 1 && !_draggingNode.IsLinkConnector &&
+                 DropDestination(world, target, _draggingNode.AssignedSection) is { } destination)
+        {
+            _dropSection = destination;
+            _dropMembers ??= WithSectionChildren(_draggedCards);
+            var plan = PlanSectionDrop(destination, _dropMembers, delta, out var error);
+            SetGeometryPreview(plan, error);
+        }
+        else if (ShowFileFrames && FindDragSection(_draggingNode) is { } source &&
+                 !DisplayRegionBounds(source).Contains(world) && !DisplayRegionBounds(source).Contains(target))
+        {
+            _dragTransitCards = cards.Values.ToArray();
+            SetGeometryPreview(null, "Отпустите узел внутри области назначения.");
+        }
         else
             PreviewPlacement(cards, StoryGeometry.Axis.From(delta), _geometryModifiers.HasFlag(KeyModifiers.Control));
     }
 
-    private GeometryPlan? PlanPlacement(Dictionary<Node, Rect> cards, StoryGeometry.Axis axis, bool push, out string? error)
+    private GraphFileRegion? DropDestination(Point pointer, Point cardCenter, Guid? source)
+    {
+        var hovered = RegionAt(pointer);
+        if (hovered is not null && hovered.SectionId != source)
+            return hovered;
+        hovered = RegionAt(cardCenter);
+        return hovered is not null && hovered.SectionId != source ? hovered : null;
+    }
+
+    private GraphFileRegion? FindDragSection(Node node) => Regions.Find(region =>
+        region.SectionId == node.AssignedSection && !region.Hidden);
+
+    private bool KeepDraggedCardsInside(Dictionary<Node, Rect> cards, IReadOnlyCollection<Rect> obstacles)
+    {
+        var minX = double.NegativeInfinity;
+        var maxX = double.PositiveInfinity;
+        var minY = double.NegativeInfinity;
+        var maxY = double.PositiveInfinity;
+        foreach (var (node, bounds) in cards)
+        {
+            if (FindDragSection(node) is not { } region)
+                continue;
+            var area = StoryGeometry.ContentArea(RegionBounds(region));
+            minX = Math.Max(minX, area.Left - bounds.Left);
+            maxX = Math.Min(maxX, area.Right - bounds.Right);
+            minY = Math.Max(minY, area.Top - bounds.Top);
+            maxY = Math.Min(maxY, area.Bottom - bounds.Bottom);
+        }
+        if (!double.IsFinite(minX))
+        {
+            var shift = StoryGeometry.NearestOffset(cards.Values, obstacles, StoryGeometry.NodeGap);
+            OffsetCards(cards, shift);
+            return true;
+        }
+        if (minX > maxX || minY > maxY)
+            return false;
+        var cluster = cards.Values.Aggregate((first, second) => first.Union(second));
+        var available = new Rect(cluster.TopLeft + new Vector(minX, minY), cluster.BottomRight + new Vector(maxX, maxY));
+        if (!StoryGeometry.TryPlaceInside(cards.Values, obstacles, available, out var adjustment))
+            return false;
+        OffsetCards(cards, adjustment);
+        return true;
+    }
+
+    private static void OffsetCards(Dictionary<Node, Rect> cards, Vector adjustment)
+    {
+        if (adjustment == default)
+            return;
+        foreach (var node in cards.Keys.ToArray())
+            cards[node] = StoryGeometry.Move(cards[node], adjustment);
+    }
+
+    private GeometryPlan? PlanPlacement(Dictionary<Node, Rect> cards, StoryGeometry.Axis axis, bool push, out string? error,
+        bool keepWithinSections = false)
     {
         var movingGroup = cards.ToArray();
         var obstacles = Nodes.Where(node => !cards.ContainsKey(node)).ToDictionary(node => node, node => node.Bounds);
+        if (keepWithinSections && !KeepDraggedCardsInside(cards, push ? [] : obstacles.Values))
+        {
+            error = "В текущих областях нет свободного места для перемещения.";
+            return null;
+        }
         if (push)
         {
-            if (!StoryGeometry.TryPush(obstacles, cards, node => node.IsPositionLocked, axis, StoryGeometry.NodeGap,
+            if (!StoryGeometry.TryPush(obstacles, cards, IsFixedForArrangement, axis, StoryGeometry.NodeGap,
                     out var shifted, out var blocker))
             {
                 error = $"Смещение остановлено закреплённым узлом «{blocker!.Title}».";
@@ -83,11 +160,10 @@ public partial class GraphCanvas
             foreach (var (node, bounds) in shifted)
                 cards.Add(node, bounds);
         }
-        else
+        else if (!keepWithinSections)
         {
             var delta = StoryGeometry.NearestOffset(cards.Values, obstacles.Values, StoryGeometry.NodeGap);
-            foreach (var node in cards.Keys.ToArray())
-                cards[node] = StoryGeometry.Move(cards[node], delta);
+            OffsetCards(cards, delta);
         }
 
         var sections = new Dictionary<GraphFileRegion, Rect>();
@@ -97,6 +173,17 @@ public partial class GraphCanvas
         foreach (var region in Regions.Where(region => !region.Hidden && owners.Contains(region.SectionId)))
         {
             var original = RegionBounds(region);
+            if (keepWithinSections)
+            {
+                var area = StoryGeometry.ContentArea(original).Inflate(.000001);
+                if (childrenBySection[region.SectionId].Any(node => cards.TryGetValue(node, out var bounds) &&
+                    !area.Contains(bounds) && bounds != node.Bounds))
+                {
+                    error = "Перемещение вывело бы узлы за пределы текущей области.";
+                    return null;
+                }
+                continue;
+            }
             var next = StoryGeometry.ContentBounds(original, RegionMinimum(region),
                 childrenBySection[region.SectionId].Select(node => cards.GetValueOrDefault(node, node.Bounds)), keepExisting: true);
             if (next != original)
@@ -104,7 +191,10 @@ public partial class GraphCanvas
         }
         var growth = sections.Select(pair => Growth(RegionBounds(pair.Key), pair.Value))
             .OrderByDescending(delta => Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y))).FirstOrDefault();
-        var plan = PlanSections(cards, sections, growth == default ? axis : StoryGeometry.Axis.From(growth), out error);
+        var protectedSections = movingGroup.Length > 1
+            ? movingGroup.Select(item => item.Key.AssignedSection).OfType<Guid>().ToHashSet() : null;
+        var plan = PlanSections(cards, sections, growth == default ? axis : StoryGeometry.Axis.From(growth), out error,
+            protectedSections: protectedSections);
         if (plan is null || movingGroup.Length < 2)
             return plan;
         var first = movingGroup[0];
@@ -119,7 +209,7 @@ public partial class GraphCanvas
 
     private void PreviewPlacement(Dictionary<Node, Rect> cards, StoryGeometry.Axis axis, bool push)
     {
-        var plan = PlanPlacement(cards, axis, push, out var error);
+        var plan = PlanPlacement(cards, axis, push, out var error, keepWithinSections: ShowFileFrames && cards.Count == 1);
         SetGeometryPreview(plan, error);
     }
 
@@ -151,7 +241,7 @@ public partial class GraphCanvas
 
     private GeometryPlan? PlanSections(Dictionary<Node, Rect> cards, Dictionary<GraphFileRegion, Rect> sections,
         StoryGeometry.Axis axis, out string? error, IReadOnlySet<GraphFileRegion>? removed = null,
-        IReadOnlySet<Node>? relocating = null)
+        IReadOnlySet<Node>? relocating = null, IReadOnlySet<Guid>? protectedSections = null)
     {
         error = null;
         var growing = sections.Where(pair => !Regions.Contains(pair.Key) || !RegionBounds(pair.Key).Contains(pair.Value)).ToDictionary();
@@ -167,12 +257,17 @@ public partial class GraphCanvas
         }
         if (growing.Count > 0)
         {
+            var pinnedSections = Nodes.Where(node => node.IsPositionLocked && relocating?.Contains(node) != true)
+                .Select(node => node.AssignedSection).ToHashSet();
             var obstacles = Regions.Where(region => removed?.Contains(region) != true && !region.Hidden && !sections.ContainsKey(region))
                 .ToDictionary(region => region, RegionBounds);
-            if (!StoryGeometry.TryPush(obstacles, growing, region => region.IsPositionLocked, axis, 0,
+            if (!StoryGeometry.TryPush(obstacles, growing, region => region.IsPositionLocked ||
+                    pinnedSections.Contains(region.SectionId) || protectedSections?.Contains(region.SectionId) == true, axis, 0,
                     out var shifted, out var blocker))
             {
-                error = $"Смещение остановлено закреплённой областью «{blocker!.Path}».";
+                error = protectedSections?.Contains(blocker!.SectionId) == true
+                    ? $"Расширение затронет исходную область «{blocker.Path}»."
+                    : $"Смещение остановлено закреплённой областью «{blocker!.Path}».";
                 return null;
             }
             foreach (var (region, bounds) in shifted)
@@ -230,7 +325,7 @@ public partial class GraphCanvas
     private void DrawGeometryPreview()
     {
         var frames = _geometryPreview is { } preview ? preview.Sections.Values.Concat(preview.Cards.Values) :
-            _sectionDrawBounds is { } section ? [section] : Enumerable.Empty<Rect>();
+            _sectionDrawBounds is { } section ? [section] : _dragTransitCards;
         foreach (var bounds in frames)
         {
             if (!bounds.Intersects(WorldViewport))
@@ -245,7 +340,7 @@ public partial class GraphCanvas
         }
     }
 
-    private bool CommitGeometry(GeometryPlan? plan, string? error, GraphFileRegion? resized = null)
+    private bool CommitGeometry(GeometryPlan? plan, string? error, GraphFileRegion? resized = null, string? title = null)
     {
         if (plan is null)
         {
@@ -253,7 +348,9 @@ public partial class GraphCanvas
                 GeometryRejected?.Invoke(error);
             return false;
         }
-        BeginRegionEdit();
+        BeginRegionEdit(title ?? (plan.NewSection is not null ? "Создать секцию и переместить карточки" :
+            plan.ManualMinimum is not null ? "Изменить размер области" :
+            _dragRegion is not null ? "Переместить область" : "Переместить карточки"));
         StopGeometryAnimation();
         if (plan.NewSection is { } added)
         {
@@ -320,9 +417,13 @@ public partial class GraphCanvas
 
     private void ClearGeometryPreview()
     {
+        _smartGuides = [];
         _geometryPreview = null;
         _geometryError = null;
         _draggedCards = [];
         _splitSection = null;
+        _dropSection = null;
+        _dropMembers = null;
+        _dragTransitCards = [];
     }
 }

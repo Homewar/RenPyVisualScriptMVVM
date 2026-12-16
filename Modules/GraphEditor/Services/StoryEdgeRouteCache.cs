@@ -34,13 +34,20 @@ internal sealed class StoryEdgeRouteCache
                 next.Add(edge, entry);
                 continue;
             }
-            if (manual is not null)
+            // A moved card can cover a saved bend. Keep the saved route, but route the
+            // visible edge alongside automatic tracks until the bend is usable again.
+            if (manual is not null && (manual.IsLocked || !manual.Waypoints.Any(point =>
+                    obstacles.Values.Any(bounds => bounds.Inflate(StoryEdgeRouter.ObstaclePadding)
+                        .Contains(new Point(point.X, point.Y))))))
             {
                 var (path, conflict) = StoryEdgeRouter.RouteManual(connection, nodes, manual);
-                next.Add(edge, new Entry(connection, manual, path, conflict));
+                if (!conflict || manual.IsLocked)
+                {
+                    next.Add(edge, new Entry(connection, manual, path, conflict));
+                    continue;
+                }
             }
-            else
-                pending.Add(connection);
+            pending.Add(connection);
         }
         if (pending.Count > 0)
         {

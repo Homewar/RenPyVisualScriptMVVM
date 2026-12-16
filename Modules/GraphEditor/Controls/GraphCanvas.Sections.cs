@@ -203,16 +203,88 @@ public partial class GraphCanvas
         return PlanSections(cards, new() { [target] = next }, StoryGeometry.Axis.From(Growth(frame, next)), out error, removed, moving);
     }
 
-    internal bool ApplySectionPlacement(GraphFileRegion target, Node[] members, GraphFileRegion? removed = null)
+    private GeometryPlan? PlanSectionDrop(GraphFileRegion target, Node[] members, Vector delta, out string? error)
     {
-        if (PlanSectionPlacement(target, members, removed is null ? null : new HashSet<GraphFileRegion> { removed },
-                out var error) is not { } plan)
+        if (target.Missing || members.Any(node => node.IsPositionLocked))
+        {
+            error = target.Missing ? "Сначала восстановите файл области назначения." : "В группе есть закреплённые узлы.";
+            return null;
+        }
+
+        var moving = members.ToHashSet();
+        var sourceSections = moving.Where(node => node.AssignedSection is { } section && section != target.SectionId)
+            .Select(node => node.AssignedSection!.Value).ToHashSet();
+        var obstacles = Nodes.Where(node => !moving.Contains(node)).Select(node => node.Bounds).ToArray();
+        var preferred = members.ToDictionary(node => node, node => StoryGeometry.Move(node.Bounds, delta));
+        var frame = RegionBounds(target);
+        var content = StoryGeometry.ContentArea(frame);
+        if (Place(content) is { } inside)
+            return PlanSections(inside, new() { [target] = frame }, StoryGeometry.Axis.From(delta), out error, relocating: moving);
+        if (target.IsPositionLocked)
+        {
+            error = "В закреплённой области недостаточно места для этих узлов.";
+            return null;
+        }
+
+        var cluster = preferred.Values.Aggregate((first, second) => first.Union(second));
+        var left = obstacles.Select(rect => rect.Left).Append(content.Left).Min() - StoryGeometry.NodeGap - cluster.Width;
+        var right = obstacles.Select(rect => rect.Right).Append(content.Right).Max() + StoryGeometry.NodeGap + cluster.Width;
+        var top = obstacles.Select(rect => rect.Top).Append(content.Top).Min() - StoryGeometry.NodeGap - cluster.Height;
+        var bottom = obstacles.Select(rect => rect.Bottom).Append(content.Bottom).Max() + StoryGeometry.NodeGap + cluster.Height;
+        Rect[] sides =
+        [
+            new Rect(content.TopLeft, new Point(content.Right, bottom)),
+            new Rect(content.TopLeft, new Point(right, content.Bottom)),
+            new Rect(new Point(left, content.Top), content.BottomRight),
+            new Rect(new Point(content.Left, top), content.BottomRight)
+        ];
+        Rect[] corners =
+        [
+            new Rect(content.TopLeft, new Point(right, bottom)),
+            new Rect(new Point(left, content.Top), new Point(content.Right, bottom)),
+            new Rect(new Point(content.Left, top), new Point(right, content.Bottom)),
+            new Rect(new Point(left, top), content.BottomRight)
+        ];
+        error = "Не удалось разместить узлы внутри области назначения.";
+        GeometryPlan? best = null;
+        foreach (var areas in new[] { sides, corners })
+        {
+            var candidates = areas.Select(Place).OfType<Dictionary<Node, Rect>>().Select(cards =>
+                (Cards: cards, Bounds: StoryGeometry.ContentBounds(frame, RegionMinimum(target), cards.Values, keepExisting: true)))
+                .OrderBy(item => item.Bounds.Width * item.Bounds.Height);
+            foreach (var (cards, bounds) in candidates)
+            {
+                var axis = StoryGeometry.Axis.From(Growth(frame, bounds));
+                if (PlanSections(cards, new() { [target] = bounds }, axis, out error,
+                        relocating: moving, protectedSections: sourceSections) is not { } plan)
+                    continue;
+                if (plan.Sections.Count == 1)
+                    return plan;
+                if (best is null || plan.Sections.Count < best.Sections.Count)
+                    best = plan;
+            }
+        }
+        if (best is not null)
+            error = null;
+        return best;
+
+        Dictionary<Node, Rect>? Place(Rect area) =>
+            StoryGeometry.TryPlaceInside(preferred.Values, obstacles, area, out var adjustment)
+                ? preferred.ToDictionary(item => item.Key, item => StoryGeometry.Move(item.Value, adjustment)) : null;
+    }
+
+    internal bool ApplySectionPlacement(GraphFileRegion target, Node[] members, GraphFileRegion? removed = null,
+        GeometryPlan? plan = null)
+    {
+        string? error = null;
+        plan ??= PlanSectionPlacement(target, members, removed is null ? null : new HashSet<GraphFileRegion> { removed }, out error);
+        if (plan is null)
         {
             if (error is not null)
                 GeometryRejected?.Invoke(error);
             return false;
         }
-        BeginRegionEdit();
+        BeginRegionEdit("Переместить узлы в другую область");
         if (!Regions.Contains(target))
             Regions.Add(target);
         foreach (var node in members)
@@ -228,7 +300,7 @@ public partial class GraphCanvas
 
     internal void RebindDraftSection(GraphFileRegion source, GraphFileRegion target, IEnumerable<Node> members)
     {
-        BeginRegionEdit();
+        BeginRegionEdit("Сменить файл области");
         Regions[Regions.IndexOf(source)] = target;
         foreach (var node in members.Where(node => !node.IsLinkConnector))
             node.TargetDocumentId = target.DocumentId;
@@ -238,7 +310,7 @@ public partial class GraphCanvas
 
     internal void ShowHiddenSection(GraphFileRegion section)
     {
-        BeginRegionEdit();
+        BeginRegionEdit("Показать скрытую область");
         section.Hidden = false;
         foreach (var node in Nodes.Where(node => !node.IsLinkConnector && node.SectionId == section.SectionId))
             node.TargetDocumentId = section.DocumentId;

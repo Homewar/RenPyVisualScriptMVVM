@@ -352,19 +352,6 @@ public partial class GraphEditorView
 
     private void CloseScenePreview(object? sender, RoutedEventArgs e) => ScenePreviewPanel.IsVisible = false;
 
-    private async System.Threading.Tasks.Task PromptEdgeTargetAsync(Edge edge)
-    {
-        if (_saving || Locator.Current.GetService<IEditorDialogService>() is not { } dialogs)
-            return;
-        var name = await dialogs.ShowTextInputDialogAsync(Owner, "Перенаправить переход", "Имя целевой метки", edge.End.Title);
-        if (string.IsNullOrWhiteSpace(name) || name.Trim() == edge.End.Title || _saving)
-            return;
-        var matches = GraphCanvas.Nodes.Where(node => node.IsLabel &&
-            node.Title == name.Trim()).Take(2).ToArray();
-        if (matches.Length != 1 || !GraphCanvas.RetargetEdge(edge, matches[0]))
-            await dialogs.ShowMessageAsync(Owner, "Перенаправить переход", "Проверьте имя метки и доступность исходного перехода.");
-    }
-
     private void OpenSceneSource(object? sender, RoutedEventArgs e) => GraphCanvas.NavigateToSelectedDeclaration();
 
     private async void OpenSceneInStoryEditor(object? sender, RoutedEventArgs e)
