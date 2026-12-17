@@ -33,13 +33,20 @@
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
-        <Style Selector="Button.sideTab">
-            <Setter Property="Width" Value="18"/>
-            <Setter Property="MinWidth" Value="0"/>
-            <Setter Property="Height" Value="38"/>
-            <Setter Property="Padding" Value="0"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Style Selector="Grid#GraphToolbar.compact TextBlock.toolCaption">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="Button.palette">
+            <Setter Property="Width" Value="332"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+            <Setter Property="Background" Value="{DynamicResource WorkbenchInput}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+            <Setter Property="Padding" Value="10,3"/>
+        </Style>
+        <Style Selector="Grid#GraphToolbar.compact Button.palette">
+            <Setter Property="Width" Value="40"/>
         </Style>
 
         <Style Selector="Button, ToggleButton, ComboBox, TextBox, CheckBox, TreeViewItem, Expander">
@@ -48,31 +55,70 @@
         <Style Selector="Button, ToggleButton">
             <Setter Property="CornerRadius" Value="5"/>
         </Style>
-        <Style Selector="Button.sideTab">
-            <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="12"/>
-        </Style>
-        <Style Selector="Button.graphTool:pointerover /template/ ContentPresenter, Button.sideTab:pointerover /template/ ContentPresenter">
+        <Style Selector="Button.graphTool:pointerover /template/ ContentPresenter, Button.commandTool:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource WorkbenchHover}"/>
         </Style>
-        <Style Selector="UniformGrid#InspectorTabs > Button">
+        <Style Selector="UniformGrid#InspectorTabs > Button, ToggleButton.filter, Button.commandTool">
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="2,4"/>
-            <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="1"/>
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="CornerRadius" Value="3"/>
         </Style>
-        <Style Selector="StackPanel.graphMenu Button, StackPanel.graphMenu ToggleButton">
-            <Setter Property="HorizontalAlignment" Value="Stretch"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="Padding" Value="10,5"/>
+        <Style Selector="UniformGrid#InspectorTabs > Button">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="BorderThickness" Value="0,0,0,2"/>
+            <Setter Property="CornerRadius" Value="0"/>
+        </Style>
+        <Style Selector="Button.commandTool.active">
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+            <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}"/>
         </Style>
         <Style Selector="UniformGrid#InspectorTabs > Button.active">
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
+            <Setter Property="Background" Value="{DynamicResource WorkbenchControl}"/>
+        </Style>
+        <Style Selector="ToggleButton.filter">
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="MinHeight" Value="24"/>
+        </Style>
+        <Style Selector="ToggleButton.filter:checked">
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+        </Style>
+        <Style Selector="ToggleButton.filter:checked /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}"/>
+        </Style>
+        <Style Selector="StackPanel.graphMenu Button, StackPanel.graphMenu ToggleButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="9,4"/>
+            <Setter Property="MinHeight" Value="29"/>
+            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style Selector="TextBlock.commandGroup">
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="9,10,6,4"/>
+        </Style>
+        <Style Selector="StackPanel.graphMenu Button:pointerover /template/ ContentPresenter, StackPanel.graphMenu ToggleButton:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchHover}"/>
+        </Style>
+        <Style Selector="StackPanel.graphMenu ToggleButton:checked /template/ ContentPresenter, StackPanel.graphMenu Button.current /template/ ContentPresenter, StackPanel.graphMenu ToggleButton.current /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}"/>
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+        </Style>
+        <Style Selector="StackPanel.graphMenu ToggleButton:checked TextBlock.tick">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="TextBlock.tick">
+            <Setter Property="Opacity" Value="0"/>
             <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
         </Style>
         <Style Selector="TextBox">
@@ -131,6 +177,167 @@
                        Foreground="{DynamicResource WorkbenchMuted}" TextTrimming="CharacterEllipsis"/>
         </Border>
 
+        <Border DockPanel.Dock="Top" Background="{DynamicResource WorkbenchPanel}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource WorkbenchBorder}" Padding="8,4">
+            <Grid ColumnDefinitions="*,Auto,*" x:Name="GraphToolbar">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Spacing="3">
+                    <Button x:Name="RoutesTab" Classes="commandTool" Click="ToggleRoutes_OnClick">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><Viewbox Width="17" Height="17" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M3 4H21V20H3Z M10 4V20"/></Canvas></Viewbox><TextBlock Classes="toolCaption" Text="Маршруты" VerticalAlignment="Center"/></StackPanel>
+                    </Button>
+                    <Separator Width="1" Margin="4,4" Background="{DynamicResource WorkbenchBorder}"/>
+                        <Button x:Name="AutoLayoutButton" Classes="graphTool" Click="AutoLayout_OnClick" ToolTip.Tip="Разложить по ходу сюжета (Ctrl+Shift+L)" Padding="7,3">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <Viewbox Width="16" Height="16" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M3 9H9V15H3Z M15 3H21V9H15Z M15 15H21V21H15Z M9 12H12V6H15 M12 12V18H15"/></Canvas></Viewbox>
+                                <TextBlock Classes="toolCaption" Text="Разложить" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="ViewOptionsButton" Classes="palette" AutomationProperties.Name="Команды графа" ToolTip.Tip="Команды графа (Ctrl+Shift+P)">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Viewbox Width="17" Height="17" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M3 4H21V20H3Z M6 8L10 12L6 16 M12 16H18"/></Canvas></Viewbox>
+                        <TextBlock Grid.Column="1" Classes="toolCaption" Text="Команды графа" Margin="9,0" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="2" Classes="toolCaption" Text="Ctrl+Shift+P" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center"/>
+                    </Grid>
+                    <Button.Flyout>
+                                <Flyout Placement="Bottom" VerticalOffset="5" Opened="CommandsOpened">
+                                    <Grid Width="318" RowDefinitions="Auto,*,Auto" MaxHeight="456" Margin="-5" KeyDown="CommandKeyDown">
+                                        <TextBox x:Name="CommandQuery" Watermark="Найти команду…" TextChanged="CommandQueryChanged" Margin="2,2,2,6"/>
+                                        <ScrollViewer Grid.Row="1" x:Name="CommandScroll" HorizontalScrollBarVisibility="Disabled">
+                                            <StackPanel x:Name="CommandRows" Classes="graphMenu" Margin="0,0,6,0">
+                                                <TextBlock Classes="commandGroup" Text="РАСПОЛОЖЕНИЕ СЦЕН"/>
+                                                <Button AutomationProperties.Name="Разложить по сюжету" Click="AutoLayout_OnClick">
+                                                    <DockPanel><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" Text="Ctrl+Shift+L"/><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M3 9H9V15H3Z M15 3H21V9H15Z M15 15H21V21H15Z M9 12H12V6H15 M12 12V18H15"/><TextBlock Text="Разложить по сюжету"/></DockPanel>
+                                                </Button>
+                                                <Button x:Name="FileLayoutButton" AutomationProperties.Name="Разложить по файлам" Click="FileLayout_OnClick">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M2 3H10V10H2Z M14 3H22V10H14Z M2 14H10V21H2Z M14 14H22V21H14Z"/><TextBlock Text="Разложить по файлам"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="Разложить выделение" Click="ArrangeGraphSelection">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M3 9V3H9 M15 3H21V9 M3 15V21H9 M15 21H21V15 M8 8H16V16H8Z"/><TextBlock Text="Разложить выделение"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="Разложить текущий файл" Click="ArrangeGraphFile">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M4 3H15L20 8V21H4Z M14 3V9H20 M8 13H16 M8 17H16"/><TextBlock Text="Разложить текущий файл"/></DockPanel>
+                                                </Button>
+                                                <TextBlock Classes="commandGroup" Text="ФАЙЛЫ"/>
+                                                <ToggleButton x:Name="DrawSectionToggle" Click="ToggleSectionTool" AutomationProperties.Name="Нарисовать файловую область">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M3 4H21V20H3Z M7 8H17V16H7Z"/><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Classes="tick" Text="✓"/><TextBlock Text="Нарисовать файловую область"/></DockPanel>
+                                                </ToggleButton>
+                                                <Button Click="OnCreateRegionClick" AutomationProperties.Name="Новая файловая область…">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M4 3H15L20 8V21H4Z M14 3V9H20 M8 14H16 M12 10V18"/><TextBlock Text="Новая файловая область…"/></DockPanel>
+                                                </Button>
+                                                <Button Click="OnAddRegionClick" AutomationProperties.Name="Добавить существующий файл…">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M2 6H9L11 9H21V19H2Z M2 11H21"/><TextBlock Text="Добавить существующий файл…"/></DockPanel>
+                                                </Button>
+                                                <Button x:Name="OpenFileOverviewButton" AutomationProperties.Name="Обзор файлов" Click="OpenFileOverview">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M3 4H9V10H3Z M15 4H21V10H15Z M8 15H16V21H8Z M6 10V12H18V10 M12 12V15"/><TextBlock Text="Обзор файлов"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="Вынести сцены в новый файл…" Click="SplitSelectedScenes">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M4 3H14L18 7V11 M4 3V21H12 M11 16H22 M18 12L22 16L18 20"/><TextBlock Text="Вынести сцены в новый файл…"/></DockPanel>
+                                                </Button>
+                                                <TextBlock Classes="commandGroup" Text="НАВИГАЦИЯ И ПРОСМОТР"/>
+                                                <Button AutomationProperties.Name="Предпросмотр сцены" Click="OpenScenePreview">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M2 12Q12 -3 22 12Q12 27 2 12Z M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12"/><TextBlock Text="Предпросмотр сцены"/></DockPanel>
+                                                </Button>
+                                                <Button x:Name="OpenWalkButton" AutomationProperties.Name="Обход связей" Click="OpenWalk">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M6 3L21 12L6 21Z"/><TextBlock Text="Обход связей"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="Закладки камеры" Click="OpenBookmarks">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M6 3H18V21L12 16L6 21Z"/><TextBlock Text="Закладки камеры"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="Главы и группы" Click="OpenChapters">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M2 6H10L12 8H22V19H2Z M6 11H18 M6 15H14"/><TextBlock Text="Главы и группы"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="Изолировать сюжетную ветку" Click="IsolateGraphBranch">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M5 3V20 M5 15Q18 15 18 5 M15 7L18 4L21 7"/><TextBlock Text="Изолировать сюжетную ветку"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="Изолировать выделение" Click="IsolateGraphSelection">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M3 9V3H9 M15 3H21V9 M3 15V21H9 M15 21H21V15 M9 9H15V15H9Z"/><TextBlock Text="Изолировать выделение"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="Показать весь граф" Click="ClearGraphIsolation">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M3 9V3H9 M15 3H21V9 M3 15V21H9 M15 21H21V15"/><TextBlock Text="Показать весь граф"/></DockPanel>
+                                                </Button>
+                                                <TextBlock Classes="commandGroup" Text="РЕДАКТИРОВАНИЕ СЦЕН"/>
+                                                <Button AutomationProperties.Name="Черновик сцены" Click="CreatePlanningDraft">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M4 3H15L20 8V21H4Z M14 3V9H20 M8 13H16 M8 17H16"/><TextBlock Text="Черновик сцены"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="Группа из выделения" Click="CreatePlanningGroup">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M2 3H18V17H2Z M7 21H22V8"/><TextBlock Text="Группа из выделения"/></DockPanel>
+                                                </Button>
+                                                <Button x:Name="CopyGraphScenesButton" AutomationProperties.Name="Копировать сцены" Click="CopyGraphScenes" ToolTip.Tip="Ctrl+C">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M4 4H16V16H4Z M9 19V21H21V9H19"/><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" Text="Ctrl+C"/><TextBlock Text="Копировать сцены"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="Вырезать сцены…" Click="CutGraphScenes" ToolTip.Tip="Ctrl+X">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M4 4L20 20 M4 20L20 4 M8 6A3 3 0 1 1 2 6A3 3 0 1 1 8 6 M8 18A3 3 0 1 1 2 18A3 3 0 1 1 8 18"/><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" Text="Ctrl+X"/><TextBlock Text="Вырезать сцены…"/></DockPanel>
+                                                </Button>
+                                                <Button x:Name="PasteGraphScenesButton" AutomationProperties.Name="Вставить сцены" Click="PasteGraphScenes" ToolTip.Tip="Ctrl+V">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M8 5H4V21H20V5H16 M8 3H16V8H8Z M8 13H16 M8 17H13"/><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" Text="Ctrl+V"/><TextBlock Text="Вставить сцены"/></DockPanel>
+                                                </Button>
+                                                <Button x:Name="DuplicateGraphScenesButton" AutomationProperties.Name="Дублировать сцены" Click="DuplicateGraphScenes" ToolTip.Tip="Ctrl+D">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M4 4H16V16H4Z M9 19V21H21V9H19 M7 10H13 M10 7V13"/><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" Text="Ctrl+D"/><TextBlock Text="Дублировать сцены"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="Закрепить выделенные узлы" Click="LockGraphSelection">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M5 10H19V21H5Z M8 10V7A4 4 0 0 1 16 7V10"/><TextBlock Text="Закрепить выделенные узлы"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="Открепить выделенные узлы" Click="UnlockGraphSelection">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M5 10H19V21H5Z M8 10V7A4 4 0 0 1 16 7"/><TextBlock Text="Открепить выделенные узлы"/></DockPanel>
+                                                </Button>
+                                                <Button AutomationProperties.Name="История действий" Click="OpenHistoryPanel">
+                                                    <DockPanel><Path DockPanel.Dock="Left" Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" Data="M3 4V10H9 M3 10 A9 9 0 1 1 4 16 M12 7V12L16 14"/><TextBlock Text="История действий"/></DockPanel>
+                                                </Button>
+                                                <TextBlock Classes="commandGroup" Text="ВИД И ПРИВЯЗКА"/>
+                                                <ToggleButton AutomationProperties.Name="Границы файлов" IsChecked="True" IsCheckedChanged="GraphFramesChanged">
+                                                    <DockPanel><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Classes="tick" Text="✓"/><TextBlock Text="Границы файлов"/></DockPanel>
+                                                </ToggleButton>
+                                                <ToggleButton x:Name="GraphGridToggle" AutomationProperties.Name="Сетка" IsChecked="True" IsCheckedChanged="GraphGrid_OnChanged">
+                                                    <DockPanel><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Classes="tick" Text="✓"/><TextBlock Text="Сетка"/></DockPanel>
+                                                </ToggleButton>
+                                                <ToggleButton x:Name="MinimapToggle" AutomationProperties.Name="Мини-карта" IsChecked="True" IsCheckedChanged="Minimap_OnChanged">
+                                                    <DockPanel><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Classes="tick" Text="✓"/><TextBlock Text="Мини-карта"/></DockPanel>
+                                                </ToggleButton>
+                                                <ToggleButton x:Name="SnapGridToggle" AutomationProperties.Name="Привязка к сетке" IsCheckedChanged="GraphSnapChanged">
+                                                    <DockPanel><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Classes="tick" Text="✓"/><TextBlock Text="Привязка к сетке"/></DockPanel>
+                                                </ToggleButton>
+                                                <ToggleButton x:Name="SnapItemsToggle" AutomationProperties.Name="Привязка к элементам" IsCheckedChanged="GraphSnapChanged">
+                                                    <DockPanel><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Classes="tick" Text="✓"/><TextBlock Text="Привязка к элементам"/></DockPanel>
+                                                </ToggleButton>
+                                                <ToggleButton x:Name="SmartGuidesToggle" AutomationProperties.Name="Умные направляющие" IsChecked="True" IsCheckedChanged="GraphSnapChanged">
+                                                    <DockPanel><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Classes="tick" Text="✓"/><TextBlock Text="Умные направляющие"/></DockPanel>
+                                                </ToggleButton>
+                                                <ToggleButton x:Name="AnnotationsToggle" AutomationProperties.Name="Заметки, комментарии и группы" IsChecked="True" IsCheckedChanged="AnnotationsChanged">
+                                                    <DockPanel><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Classes="tick" Text="✓"/><TextBlock Text="Заметки, комментарии и группы"/></DockPanel>
+                                                </ToggleButton>
+                                                <ToggleButton AutomationProperties.Name="Связи выделенных узлов" IsCheckedChanged="GraphLocalConnectionsChanged">
+                                                    <DockPanel><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Classes="tick" Text="✓"/><TextBlock Text="Связи выделенных узлов"/></DockPanel>
+                                                </ToggleButton>
+                                                <ToggleButton x:Name="AllConnectionsToggle" AutomationProperties.Name="Все линии" IsChecked="True" IsCheckedChanged="AllConnections_OnChanged">
+                                                    <DockPanel><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Classes="tick" Text="✓"/><TextBlock Text="Все линии"/></DockPanel>
+                                                </ToggleButton>
+                                                <ToggleButton x:Name="TechnicalItemsToggle" AutomationProperties.Name="Служебное" IsCheckedChanged="TechnicalItems_OnChanged">
+                                                    <DockPanel><TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Classes="tick" Text="✓"/><TextBlock Text="Служебное"/></DockPanel>
+                                                </ToggleButton>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                        <TextBlock Grid.Row="1" x:Name="NoCommands" Text="Команды не найдены" IsVisible="False" Margin="10" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                        <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource WorkbenchBorder}" Margin="0,6,0,0" Padding="8,7,0,2">
+                                            <TextBlock FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" Text="↑ ↓  Выбор      Enter  Выполнить      Esc  Закрыть"/>
+                                        </Border>
+                                    </Grid>
+                                </Flyout>
+                            </Button.Flyout>
+                    </Button>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="3">
+                        <Button x:Name="GraphSearchButton" Classes="commandTool" Click="OpenGraphSearch" AutomationProperties.Name="Поиск по графу" ToolTip.Tip="Найти сцену (Ctrl+F)" Width="32">
+                            <Viewbox Width="17" Height="17" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M16 10 A6 6 0 1 1 4 10 A6 6 0 1 1 16 10 M14.5 14.5 L21 21"/></Canvas></Viewbox>
+                        </Button>
+                        <Button Classes="commandTool" Click="OnSaveClick" AutomationProperties.Name="Сохранить граф" ToolTip.Tip="Сохранить граф (Ctrl+S)" Width="32">
+                            <Viewbox Width="17" Height="17" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M4 3H16L21 8V21H4Z M8 3V10H16V3 M8 21V14H17V21"/></Canvas></Viewbox>
+                        </Button>
+                        <Separator Width="1" Margin="3,5" Background="{DynamicResource WorkbenchBorder}"/>
+                    <Button x:Name="DetailsTab" Classes="commandTool" Click="ToggleDetails_OnClick">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><Viewbox Width="17" Height="17" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M3 4H21V20H3Z M14 4V20"/></Canvas></Viewbox><TextBlock Classes="toolCaption" Text="Сведения" VerticalAlignment="Center"/></StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
         <Grid x:Name="GraphLayout" Background="{DynamicResource WorkbenchBackground}">
 
             <Grid.ColumnDefinitions>
@@ -144,7 +351,7 @@
             <Grid Grid.Column="2" ClipToBounds="True">
                 <controls:GraphCanvas Background="Transparent" x:Name="GraphCanvas"/>
                 <Border x:Name="HoverScenePanel" IsVisible="False" IsHitTestVisible="False" ZIndex="5"
-                        Classes="graphTools" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8,46,8,8"
+                        Classes="graphTools" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
                         Width="310" Padding="10">
                     <StackPanel Spacing="6">
                         <TextBlock x:Name="HoverSceneTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -183,7 +390,7 @@
                                        ToolTip.Tip="Мини-карта. Нажмите или перетащите рамку, чтобы переместить камеру."/>
                 <controls:GraphProjectMap x:Name="FileGraphMap" IsVisible="False"/>
                 <Border x:Name="WalkPanel" Classes="graphTools" IsVisible="False"
-                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8,42,8,8" Width="255" Padding="6">
+                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Width="255" Padding="6">
                     <StackPanel Spacing="4">
                         <Grid ColumnDefinitions="*,Auto,Auto">
                             <TextBlock Text="Обход связей" VerticalAlignment="Center"/>
@@ -225,7 +432,7 @@
                 </Border>
 
                 <Border x:Name="ChapterPanel" Classes="graphTools" IsVisible="False"
-                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,42,8,8" Width="305" Padding="6">
+                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Width="305" Padding="6">
                     <StackPanel Spacing="6">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Text="Главы и группы" VerticalAlignment="Center"/>
@@ -244,7 +451,7 @@
                 </Border>
 
                 <Border x:Name="BookmarkPanel" Classes="graphTools" IsVisible="False"
-                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,42,8,8" Width="305" Padding="6">
+                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Width="305" Padding="6">
                     <StackPanel Spacing="6">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Text="Закладки камеры" VerticalAlignment="Center"/>
@@ -261,7 +468,7 @@
                 </Border>
 
                 <Border x:Name="GraphOverviewPanel" Classes="graphTools" IsVisible="False"
-                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,42,8,8" Width="305" Padding="6">
+                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Width="305" Padding="6">
                     <StackPanel Spacing="6">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Text="Проект / Файлы" VerticalAlignment="Center"/>
@@ -277,7 +484,7 @@
                 </Border>
 
                 <Border x:Name="ScenePreviewPanel" Classes="graphTools" IsVisible="False"
-                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8,42,8,8" Width="300" Padding="6">
+                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Width="300" Padding="6">
                     <StackPanel Spacing="6">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock x:Name="ScenePreviewTitle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -297,8 +504,8 @@
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="GraphSearchPanel" Classes="graphTools" IsVisible="False"
-                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,42,8,8" MaxWidth="440" Padding="6" ZIndex="2">
+                <Border x:Name="GraphSearchPanel" Classes="graphTools" IsVisible="False" MinWidth="288"
+                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" MaxWidth="440" Padding="6" ZIndex="2">
                     <StackPanel Spacing="4">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBox x:Name="GraphSearchText" Watermark="Метка, файл или текст сцены" TextChanged="GraphSearchChanged" KeyDown="GraphSearchKeyDown"/>
@@ -316,75 +523,6 @@
                         </ComboBox>
                         <ListBox x:Name="GraphSearchResults" MaxHeight="240" DoubleTapped="GraphSearchResultTapped" KeyDown="GraphSearchKeyDown"/>
                         <TextBlock x:Name="GraphSearchCount" Foreground="{DynamicResource WorkbenchMuted}"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Classes="graphTools" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8">
-                    <StackPanel Orientation="Horizontal" Spacing="1">
-                        <Button x:Name="GraphSearchButton" Classes="graphTool" Click="OpenGraphSearch" AutomationProperties.Name="Поиск по графу" ToolTip.Tip="Поиск по графу (Ctrl+F)" Content="Поиск" Padding="9,3"/>
-                        <Button x:Name="AutoLayoutButton" Classes="graphTool" Click="AutoLayout_OnClick" ToolTip.Tip="Разложить по ходу сюжета (Ctrl+Shift+L)" Content="Разложить" Padding="9,3"/>
-                        <Button Classes="graphTool" Click="OnSaveClick" AutomationProperties.Name="Сохранить граф" ToolTip.Tip="Сохранить граф (Ctrl+S)" Content="Сохранить" Padding="9,3"/>
-                        <Button x:Name="ViewOptionsButton" Classes="graphTool" AutomationProperties.Name="Инструменты графа" ToolTip.Tip="Инструменты графа" Content="Ещё ▾" Padding="9,3">
-                            <Button.Flyout>
-                                <Flyout Placement="BottomEdgeAlignedRight">
-                                    <ScrollViewer MaxHeight="430">
-                                        <StackPanel Classes="graphMenu" Spacing="4" Width="278">
-                                            <TextBlock Text="Расположение сцен" FontWeight="SemiBold" Margin="6,2"/>
-                                            <Button x:Name="FileLayoutButton" Content="Разложить по файлам" Click="FileLayout_OnClick" HorizontalAlignment="Stretch"/>
-                                            <Button Content="Разложить выделение" Click="ArrangeGraphSelection"/>
-                                            <Button Content="Разложить текущий файл" Click="ArrangeGraphFile"/>
-                                            <Expander Header="Файлы" HorizontalAlignment="Stretch">
-                                                <StackPanel Spacing="3">
-                                                    <ToggleButton x:Name="DrawSectionToggle" Click="ToggleSectionTool" Content="Нарисовать файловую область"/>
-                                                    <Button Click="OnCreateRegionClick" Content="Новая файловая область…"/>
-                                                    <Button Click="OnAddRegionClick" Content="Добавить существующий файл…"/>
-                                                    <Button x:Name="OpenFileOverviewButton" Content="Обзор файлов" Click="OpenFileOverview"/>
-                                                    <Button Content="Вынести сцены в новый файл…" Click="SplitSelectedScenes"/>
-                                                </StackPanel>
-                                            </Expander>
-                                            <Expander Header="Навигация и просмотр" HorizontalAlignment="Stretch">
-                                                <StackPanel Spacing="3">
-                                                    <Button Content="Предпросмотр сцены" Click="OpenScenePreview"/>
-                                                    <Button x:Name="OpenWalkButton" Content="Обход связей" Click="OpenWalk" HorizontalAlignment="Stretch"/>
-                                                    <Button Content="Закладки камеры" Click="OpenBookmarks"/>
-                                                    <Button Content="Главы и группы" Click="OpenChapters"/>
-                                                    <Button Content="Изолировать сюжетную ветку" Click="IsolateGraphBranch"/>
-                                                    <Button Content="Изолировать выделение" Click="IsolateGraphSelection"/>
-                                                    <Button Content="Показать весь граф" Click="ClearGraphIsolation"/>
-                                                </StackPanel>
-                                            </Expander>
-                                            <Expander Header="Редактирование сцен" HorizontalAlignment="Stretch">
-                                                <StackPanel Spacing="3">
-                                                    <Button Content="Черновик сцены" Click="CreatePlanningDraft"/>
-                                                    <Button Content="Группа из выделения" Click="CreatePlanningGroup"/>
-                                                    <Button x:Name="CopyGraphScenesButton" Content="Копировать сцены" Click="CopyGraphScenes" ToolTip.Tip="Ctrl+C"/>
-                                                    <Button Content="Вырезать сцены…" Click="CutGraphScenes" ToolTip.Tip="Ctrl+X"/>
-                                                    <Button x:Name="PasteGraphScenesButton" Content="Вставить сцены" Click="PasteGraphScenes" ToolTip.Tip="Ctrl+V"/>
-                                                    <Button x:Name="DuplicateGraphScenesButton" Content="Дублировать сцены" Click="DuplicateGraphScenes" ToolTip.Tip="Ctrl+D"/>
-                                                    <Button Content="Закрепить выделенные узлы" Click="LockGraphSelection"/>
-                                                    <Button Content="Открепить выделенные узлы" Click="UnlockGraphSelection"/>
-                                                    <Button Content="История действий" Click="OpenHistoryPanel"/>
-                                                </StackPanel>
-                                            </Expander>
-                                            <Expander Header="Вид и привязка" HorizontalAlignment="Stretch">
-                                                <StackPanel Spacing="3">
-                                                    <ToggleButton Content="Границы файлов" IsChecked="True" IsCheckedChanged="GraphFramesChanged" HorizontalAlignment="Stretch"/>
-                                                    <ToggleButton x:Name="GraphGridToggle" Content="Сетка" IsChecked="True" IsCheckedChanged="GraphGrid_OnChanged" HorizontalAlignment="Stretch"/>
-                                                    <ToggleButton x:Name="MinimapToggle" Content="Мини-карта" IsChecked="True" IsCheckedChanged="Minimap_OnChanged" HorizontalAlignment="Stretch"/>
-                                                    <ToggleButton x:Name="SnapGridToggle" Content="Привязка к сетке" IsCheckedChanged="GraphSnapChanged" HorizontalAlignment="Stretch"/>
-                                                    <ToggleButton x:Name="SnapItemsToggle" Content="Привязка к элементам" IsCheckedChanged="GraphSnapChanged" HorizontalAlignment="Stretch"/>
-                                                    <ToggleButton x:Name="SmartGuidesToggle" Content="Умные направляющие" IsChecked="True" IsCheckedChanged="GraphSnapChanged" HorizontalAlignment="Stretch"/>
-                                                    <ToggleButton x:Name="AnnotationsToggle" Content="Заметки, комментарии и группы" IsChecked="True" IsCheckedChanged="AnnotationsChanged" HorizontalAlignment="Stretch"/>
-                                                    <ToggleButton Content="Связи выделенных узлов" IsCheckedChanged="GraphLocalConnectionsChanged" HorizontalAlignment="Stretch"/>
-                                                    <ToggleButton x:Name="AllConnectionsToggle" Content="Все линии" IsChecked="True" IsCheckedChanged="AllConnections_OnChanged" HorizontalAlignment="Stretch"/>
-                                                    <ToggleButton x:Name="TechnicalItemsToggle" Content="Служебное" IsCheckedChanged="TechnicalItems_OnChanged" HorizontalAlignment="Stretch"/>
-                                                </StackPanel>
-                                            </Expander>
-                                        </StackPanel>
-                                    </ScrollViewer>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
                     </StackPanel>
                 </Border>
 
@@ -406,8 +544,6 @@
                     </StackPanel>
                 </Border>
 
-                <Button x:Name="RoutesTab" Classes="sideTab" HorizontalAlignment="Left" Content="‹" Click="ToggleRoutes_OnClick" AutomationProperties.Name="Скрыть маршруты" ToolTip.Tip="Скрыть маршруты"/>
-                <Button x:Name="DetailsTab" Classes="sideTab" HorizontalAlignment="Right" Content="›" Click="ToggleDetails_OnClick" AutomationProperties.Name="Скрыть сведения" ToolTip.Tip="Скрыть сведения"/>
             </Grid>
 
             <!-- Splitter -->
@@ -592,36 +728,74 @@
                     Padding="10">
 
                 <Grid RowDefinitions="Auto,*" RowSpacing="8">
-                    <UniformGrid x:Name="InspectorTabs" Columns="3">
-                        <Button Classes="active" Content="Метки" Tag="labels" Click="SelectRightPane"/>
-                        <Button Content="Проверка" Tag="diagnostics" Click="SelectRightPane"/>
-                        <Button Content="Обзор" Tag="info" Click="SelectRightPane"/>
-                        <Button Content="Пути" Tag="paths" Click="SelectRightPane"/>
-                        <Button Content="Свойства" Tag="properties" Click="SelectRightPane"/>
-                        <Button Content="История" Tag="history" Click="SelectRightPane"/>
-                    </UniformGrid>
-                    <Grid Grid.Row="1" x:Name="RightLabels" RowDefinitions="Auto,Auto,*">
-                        <TextBox x:Name="RightLabelQuery" Watermark="Метка, файл или тег" TextChanged="RightLabelFilterChanged"/>
-                        <WrapPanel Grid.Row="1">
-                            <CheckBox x:Name="RightTreeToggle" Content="По файлам" IsChecked="True" IsCheckedChanged="RightLabelFilterChanged"/>
-                            <CheckBox x:Name="RightWarningsOnly" Content="С предупреждениями" IsCheckedChanged="RightLabelFilterChanged"/>
-                            <CheckBox x:Name="RightVisibleOnly" Content="На холсте" IsCheckedChanged="RightLabelFilterChanged"/>
-                        </WrapPanel>
-                        <ListBox Grid.Row="2" x:Name="RightLabelList" SelectionChanged="RightLabelSelected" DoubleTapped="RightLabelFocused"
+                    <StackPanel Spacing="8">
+                        <UniformGrid x:Name="InspectorTabs" Columns="6">
+                            <Button Classes="active" Tag="labels" Click="SelectRightPane" AutomationProperties.Name="Метки" ToolTip.Tip="Метки">
+                                <Viewbox Width="18" Height="18" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M5 3H14L19 8V21H5Z M14 3V9H19 M8 13H16 M8 17H14"/></Canvas></Viewbox>
+                            </Button>
+                            <Button Tag="diagnostics" Click="SelectRightPane" AutomationProperties.Name="Проверка" ToolTip.Tip="Проверка">
+                                <Viewbox Width="18" Height="18" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M12 3L22 20H2Z M12 9V14 M12 17V17.2"/></Canvas></Viewbox>
+                            </Button>
+                            <Button Tag="info" Click="SelectRightPane" AutomationProperties.Name="Обзор" ToolTip.Tip="Обзор">
+                                <Viewbox Width="18" Height="18" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M3 20H21 M6 16V10H9V16Z M12 16V4H15V16Z M18 16V8H21V16Z"/></Canvas></Viewbox>
+                            </Button>
+                            <Button Tag="paths" Click="SelectRightPane" AutomationProperties.Name="Пути" ToolTip.Tip="Пути">
+                                <Viewbox Width="18" Height="18" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M8 5 A2.5 2.5 0 1 1 3 5 A2.5 2.5 0 1 1 8 5 M5.5 8V16 M8 19 A2.5 2.5 0 1 1 3 19 A2.5 2.5 0 1 1 8 19 M21 5 A2.5 2.5 0 1 1 16 5 A2.5 2.5 0 1 1 21 5 M18.5 8Q18 14 6 14"/></Canvas></Viewbox>
+                            </Button>
+                            <Button Tag="properties" Click="SelectRightPane" AutomationProperties.Name="Свойства" ToolTip.Tip="Свойства">
+                                <Viewbox Width="18" Height="18" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M3 6H7 M11 6H21 M7 4H11V8H7Z M3 17H14 M18 17H21 M14 15H18V19H14Z"/></Canvas></Viewbox>
+                            </Button>
+                            <Button Tag="history" Click="SelectRightPane" AutomationProperties.Name="История" ToolTip.Tip="История">
+                                <Viewbox Width="18" Height="18" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M3 4V10H9 M3 10 A9 9 0 1 1 4 16 M12 7V12L16 14"/></Canvas></Viewbox>
+                            </Button>
+                        </UniformGrid>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" IsVisible="{Binding #RightLabels.IsVisible}">
+                                <ToggleButton Classes="filter" x:Name="RightTreeToggle" IsChecked="True" IsCheckedChanged="RightLabelFilterChanged" AutomationProperties.Name="Группировать по файлам" ToolTip.Tip="Группировать по файлам">
+                                    <Viewbox Width="15" Height="15" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M2 5H10L12 8H22V19H2Z M2 10H22"/></Canvas></Viewbox>
+                                </ToggleButton>
+                                <ToggleButton Classes="filter" x:Name="RightWarningsOnly" IsCheckedChanged="RightLabelFilterChanged" AutomationProperties.Name="Только с предупреждениями" ToolTip.Tip="Только с предупреждениями">
+                                    <Viewbox Width="15" Height="15" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M12 3L22 20H2Z M12 9V14 M12 17V17.2"/></Canvas></Viewbox>
+                                </ToggleButton>
+                                <ToggleButton Classes="filter" x:Name="RightVisibleOnly" IsCheckedChanged="RightLabelFilterChanged" AutomationProperties.Name="Только на холсте" ToolTip.Tip="Только на холсте">
+                                    <Viewbox Width="15" Height="15" IsHitTestVisible="False"><Canvas Width="24" Height="24"><Path Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Data="M2 12Q12 -3 22 12Q12 27 2 12Z M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12"/></Canvas></Viewbox>
+                                </ToggleButton>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock x:Name="InspectorTitle" Text="МЕТКИ" FontWeight="SemiBold" FontSize="11" LetterSpacing="1"/>
+                                <TextBlock x:Name="LabelCount" IsVisible="{Binding #RightLabels.IsVisible}" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                    <Grid Grid.Row="1" x:Name="RightLabels" RowDefinitions="Auto,*" RowSpacing="6">
+                        <TextBox x:Name="RightLabelQuery" Watermark="Фильтр по метке, файлу или тегу" TextChanged="RightLabelFilterChanged" FontSize="12" Padding="8,4"/>
+                        <ListBox Grid.Row="1" x:Name="RightLabelList" SelectionChanged="RightLabelSelected" DoubleTapped="RightLabelFocused"
                                  ContextRequested="RightLabelContext"/>
-                        <TreeView Grid.Row="2" x:Name="RightLabelTree" SelectionChanged="RightLabelSelected" DoubleTapped="RightLabelFocused"
-                                  ContextRequested="RightLabelContext">
+                        <TreeView Grid.Row="1" x:Name="RightLabelTree" SelectionChanged="RightLabelSelected" DoubleTapped="RightLabelFocused"
+                                  ContextRequested="RightLabelContext" Margin="-7,0,-6,0">
                             <TreeView.Styles>
                                 <Style Selector="TreeViewItem">
                                     <Setter Property="IsExpanded" Value="True"/>
+                                    <Setter Property="MinHeight" Value="24"/>
+                                    <Setter Property="Padding" Value="2,2"/>
+                                    <Setter Property="FontSize" Value="12"/>
                                 </Style>
                             </TreeView.Styles>
                             <TreeView.ItemTemplate>
                                 <TreeDataTemplate ItemsSource="{ReflectionBinding Children}">
-                                    <TextBlock Text="{ReflectionBinding Caption}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Path Stroke="{DynamicResource WorkbenchAccent}" StrokeThickness="1.2" Width="14" Height="16"
+                                              IsVisible="{ReflectionBinding IsFile}" Data="M2 1H8L12 5V15H2Z M8 1V5H12 M4.5 8H9.5 M4.5 11H8"/>
+                                        <Path Stroke="{DynamicResource WorkbenchSuccess}" StrokeThickness="1.2" Width="14" Height="16"
+                                              IsVisible="{ReflectionBinding IsScene}" Data="M2 3H12V14L7 11L2 14Z"/>
+                                        <TextBlock Text="{ReflectionBinding Caption}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{ReflectionBinding Children.Length}" IsVisible="{ReflectionBinding IsFile}"
+                                                   FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center"/>
+                                    </StackPanel>
                                 </TreeDataTemplate>
                             </TreeView.ItemTemplate>
                         </TreeView>
+                        <TextBlock Grid.Row="1" x:Name="NoLabels" IsVisible="False" Text="Нет подходящих меток" Margin="4,10" Foreground="{DynamicResource WorkbenchMuted}"/>
                     </Grid>
                     <Grid Grid.Row="1" x:Name="RightHistory" IsVisible="False"
                           RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">

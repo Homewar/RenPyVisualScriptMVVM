@@ -70,6 +70,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
             SetGraphSidebarVisible(routes: false, false);
             SizeChanged += (_, e) =>
             {
+                GraphToolbar.Classes.Set("compact", e.NewSize.Width < 820);
                 if (e.NewSize.Width <= 0 || _compactLayout == (e.NewSize.Width < 780))
                     return;
                 _compactLayout = e.NewSize.Width < 780;
@@ -206,9 +207,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
 
             panel.IsVisible = visible;
             var tab = routes ? RoutesTab : DetailsTab;
-            tab.Width = visible ? 18 : double.NaN;
-            tab.Padding = visible ? new Thickness(0) : new Thickness(8, 0);
-            tab.Content = visible ? (routes ? "‹" : "›") : (routes ? "Маршруты ›" : "‹ Сведения");
+            tab.Classes.Set("active", visible);
             var label = (visible ? "Скрыть " : "Показать ") + (routes ? "маршруты" : "сведения");
             ToolTip.SetTip(tab, label);
             Avalonia.Automation.AutomationProperties.SetName(tab, label);
@@ -761,6 +760,12 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Views
 
         private async void OnWindowKeyDown(object? sender, KeyEventArgs e)
         {
+            if (e.Key == Key.P && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift))
+            {
+                ViewOptionsButton.Flyout?.ShowAt(ViewOptionsButton);
+                e.Handled = true;
+                return;
+            }
             if (e.Source is Visual source && (source is TextBox || source.FindAncestorOfType<TextBox>() is not null))
                 return;
             if (e.Key == Key.F && e.KeyModifiers.HasFlag(KeyModifiers.Control))

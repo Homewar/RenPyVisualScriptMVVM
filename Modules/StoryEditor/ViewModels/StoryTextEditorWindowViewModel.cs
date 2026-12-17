@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.Input;
 using RenPyVisualScriptMVVM.Core.Services.Interfaces;
+using RenPyVisualScriptMVVM.Modules.Editors.Models;
 using RenPyVisualScriptMVVM.Modules.GraphEditor.Models;
 using RenPyVisualScriptMVVM.Modules.GraphEditor.Services;
 using RenPyVisualScriptMVVM.Infrastructure.StoryStorage.Interfaces;
@@ -42,6 +43,8 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
     private StoryRoute? _selectedRoute;
     private int _fragmentLoadVersion;
     private int _labelLoadVersion;
+    private string? _initializedProject;
+    private Task? _initialization;
     internal StoryPreviewProfile PreviewProfile { get; private set; } = new();
     public IReadOnlyList<string> ProjectFonts => PreviewProfile.FontChoices;
     public Func<string, Task<string>>? ImportProjectFont { get; set; }
@@ -206,29 +209,31 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
         SaveAllCmd = new AsyncRelayCommand(SaveAllAsync);
     }
 
-    public Task InitializeAsync() =>
-        IsDocumentModified || HasPendingSourceDraft || IsSavingScene ? Task.CompletedTask : LoadLabelsAsync();
+    public Task InitializeAsync()
+    {
+        if (_initialization is { IsCompleted: false })
+            return _initialization;
+        if (_initializedProject == ProjectPath || HasUnsavedSceneChanges || IsSavingScene)
+            return Task.CompletedTask;
+        return _initialization = LoadLabelsAsync();
+    }
 
     internal async Task<bool> NavigateToLabelAsync(string name, string fullPath)
     {
         if (!CanChangeScene(discard: false))
             return false;
-        await InitializeAsync();
-        if (ProjectPath is not { } root || !CanChangeScene(discard: false))
-            return false;
+        var navigation = LoadLabelsAsync(target: (name, fullPath));
+        _initialization = navigation;
+        return await navigation;
+    }
+
+    private StoryTextLabelItem? FindScene(string root, string name, string fullPath)
+    {
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var matches = _allLabels.Where(label => label.Name == name &&
             string.Equals(Path.GetFullPath(Path.Combine(root, label.FilePath)), fullPath, comparison))
             .Take(2).ToArray();
-        if (matches.Length != 1)
-        {
-            StatusText = $"Scene unavailable: {name}";
-            return false;
-        }
-        if (!Labels.Contains(matches[0]))
-            SelectRoute(_allLabelsRoute);
-        SelectLabel(matches[0]);
-        return SelectedLabel == matches[0];
+        return matches.Length == 1 ? matches[0] : null;
     }
 
     public Task RefreshAfterGraphSavedAsync()
@@ -436,6 +441,8 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
 
     public void ResetForProjectChange()
     {
+        _initializedProject = null;
+        _initialization = null;
         _labelLoadVersion++;
         _fragmentLoadVersion++;
         ClearRichHistory();
@@ -461,57 +468,70 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
         SetDocumentText("");
     }
 
-    private async Task LoadLabelsAsync(bool rebuildIndex = true)
+    private async Task<bool> LoadLabelsAsync(bool rebuildIndex = true, (string Name, string Path)? target = null)
     {
         var root = _ctx.ProjectPath;
         var version = ++_labelLoadVersion;
         if (string.IsNullOrWhiteSpace(root))
-            return;
+            return false;
 
         try
         {
             StatusText = rebuildIndex ? "Updating index..." : "Loading labels...";
-            if (rebuildIndex)
-                await _storyStorage.RebuildProjectIndexAsync(root, _ctx.ProjectName);
-
+            var projectName = _ctx.ProjectName;
+            // Parsing and SQLite can run synchronously even through the async storage API.
+            var (structure, labels) = await Task.Run(async () =>
+            {
+                if (rebuildIndex)
+                    await _storyStorage.RebuildProjectIndexAsync(root, projectName);
+                return (await _storyStorage.ReadProjectStructureAsync(root),
+                    await _storyStorage.ReadStoryTextLabelsAsync(root));
+            });
             if (version != _labelLoadVersion || root != _ctx.ProjectPath)
-                return;
-            await LoadSpeakerCodesAsync();
-            var labels = await _storyStorage.ReadStoryTextLabelsAsync(root);
-            if (version != _labelLoadVersion || root != _ctx.ProjectPath)
-                return;
+                return false;
 
-            if (rebuildIndex && HasUnsavedSceneChanges)
+            if (rebuildIndex && (HasUnsavedSceneChanges || IsSavingScene))
             {
                 StatusText = "Save the current scene before refreshing labels.";
-                return;
+                return false;
             }
 
+            LoadSpeakerCodes(structure);
             _allLabels.Clear();
             _allLabels.AddRange(labels);
 
+            var preferred = target is { } scene ? FindScene(root, scene.Name, scene.Path) : SelectedLabel;
             LoadRoutes();
-            ApplySelectedRoute(SelectedLabel, reloadScene: true);
+            if (target != null && preferred != null && !BuildLabelsForSelectedRoute().Contains(preferred))
+            {
+                _selectedRoute = _allLabelsRoute;
+                OnPropertyChanged(nameof(SelectedRoute));
+            }
+            ApplySelectedRoute(preferred ?? SelectedLabel, reloadScene: true);
+            _initializedProject = root;
+            if (target is { } missing && preferred == null)
+            {
+                StatusText = $"Scene unavailable: {missing.Name}";
+                return false;
+            }
 
             StatusText = $"Routes: {Routes.Count}, labels: {Labels.Count}";
+            return true;
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"Story text labels load error: {ex}");
             StatusText = "Load failed";
             await _dialogs.ShowErrorAsync("Story text editor", "Не удалось загрузить текст сюжета.", ex);
+            return false;
         }
     }
 
-    private async Task LoadSpeakerCodesAsync()
+    private void LoadSpeakerCodes(ProjectStructureSnapshot structure)
     {
         SpeakerCodes.Clear();
         SpeakerCodes.Add("Narrator");
 
-        if (string.IsNullOrWhiteSpace(_ctx.ProjectPath))
-            return;
-
-        var structure = await _storyStorage.ReadProjectStructureAsync(_ctx.ProjectPath);
         _previewLinks = structure.Links;
         foreach (var characterName in structure.Characters
                      .Select(x => x.Name)
@@ -551,7 +571,7 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
             var root = _ctx.ProjectPath;
             var label = SelectedLabel;
             var profileTask = Task.Run(() => StoryPreviewProfile.Load(root, label));
-            var fragments = await _storyStorage.ReadStoryTextFragmentsAsync(root, label.Id);
+            var fragments = await Task.Run(() => _storyStorage.ReadStoryTextFragmentsAsync(root, label.Id));
             var profile = await profileTask;
             if (version != _fragmentLoadVersion || root != _ctx.ProjectPath || label != SelectedLabel)
                 return;

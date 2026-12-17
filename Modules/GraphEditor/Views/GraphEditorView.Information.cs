@@ -18,6 +18,8 @@ public partial class GraphEditorView
 {
     private sealed record LabelRow(string Caption, Node? Node, LabelRow[] Children)
     {
+        public bool IsFile => Node is null;
+        public bool IsScene => Node is not null;
         public override string ToString() => Caption;
     }
 
@@ -111,7 +113,11 @@ public partial class GraphEditorView
     private void OpenRightPane(string pane)
     {
         foreach (var button in InspectorTabs.Children.OfType<Button>())
+        {
             button.Classes.Set("active", Equals(button.Tag, pane));
+            if (Equals(button.Tag, pane))
+                InspectorTitle.Text = Avalonia.Automation.AutomationProperties.GetName(button)?.ToUpperInvariant();
+        }
         var leavingPaths = RightPaths.IsVisible && pane != "paths";
         RightLabels.IsVisible = pane == "labels";
         RightDiagnostics.IsVisible = pane == "diagnostics";
@@ -145,6 +151,8 @@ public partial class GraphEditorView
         _updatingLabelList = true;
         try
         {
+            LabelCount.Text = _labelRows.Length.ToString();
+            NoLabels.IsVisible = _labelRows.Length == 0;
             RightLabelTree.IsVisible = RightTreeToggle.IsChecked == true;
             RightLabelList.IsVisible = !RightLabelTree.IsVisible;
             RightLabelList.ItemsSource = _labelRows;

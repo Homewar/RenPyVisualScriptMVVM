@@ -25,7 +25,6 @@ public partial class StoryTextEditorView : UserControl
     private StoryTextEditorWindowViewModel? _vm;
     private bool _isSyncingEditorText;
     private bool _isEditorSyncPending;
-    private bool _isInitialized;
     private bool _viewModelSubscribed;
     private bool _isConfirmingSceneChange;
     private int? _pendingCaretOffset;
@@ -76,7 +75,8 @@ public partial class StoryTextEditorView : UserControl
             SubscribeToViewModel();
             SyncStoryNavigation();
             SyncEditorsFromViewModel();
-            await InitializeViewModelAsync();
+            if (_vm is { } vm)
+                await vm.InitializeAsync();
             ScheduleRichPreview();
         };
         StoryTextEditor.TextArea.AddHandler(KeyDownEvent, OnStoryTextEditorKeyDown, RoutingStrategies.Tunnel);
@@ -94,15 +94,6 @@ public partial class StoryTextEditorView : UserControl
         editor.TextArea.SelectionBrush = new SolidColorBrush(Color.FromRgb(45, 105, 190));
         editor.TextArea.SelectionForeground = Brushes.White;
         editor.TextArea.TextView.Redraw();
-    }
-
-    public Task InitializeViewModelAsync()
-    {
-        if (_isInitialized || DataContext is not StoryTextEditorWindowViewModel vm)
-            return Task.CompletedTask;
-
-        _isInitialized = true;
-        return vm.InitializeAsync();
     }
 
     public void FocusStoryTextEditor()
@@ -132,6 +123,8 @@ public partial class StoryTextEditorView : UserControl
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
         UnsubscribeFromViewModel();
+        if (_vm is not null)
+            ReleaseStoryPreview();
 
         _vm = DataContext as StoryTextEditorWindowViewModel;
         _sourceBaseline = "";

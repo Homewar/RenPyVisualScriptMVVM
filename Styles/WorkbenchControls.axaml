@@ -50,11 +50,49 @@
     <Style Selector="MenuItem, TreeViewItem, ListBoxItem">
         <Setter Property="MinHeight" Value="28"/>
     </Style>
-    <Style Selector="ContextMenu, ToolTip, FlyoutPresenter">
+    <!-- Popup roots may inherit a different theme from the owning window. -->
+    <Style Selector="ContextMenu, ToolTip, FlyoutPresenter, MenuFlyoutPresenter, MenuItem, ComboBox, ComboBoxItem, Expander">
+        <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+    </Style>
+    <Style Selector="ContextMenu, ToolTip, FlyoutPresenter, MenuFlyoutPresenter">
         <Setter Property="Background" Value="{DynamicResource WorkbenchPopup}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="ComboBoxItem">
+        <Setter Property="MinHeight" Value="30"/>
+        <Setter Property="Padding" Value="10,5"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchHover}"/>
+    </Style>
+    <Style Selector="MenuItem:pointerover /template/ Border#PART_LayoutRoot, MenuItem:selected /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchHover}"/>
+    </Style>
+    <Style Selector="ComboBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ComboBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}"/>
+        <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+    </Style>
+    <Style Selector="MenuItem:disabled, ComboBoxItem:disabled">
+        <Setter Property="Foreground" Value="{DynamicResource WorkbenchDisabled}"/>
+    </Style>
+    <Style Selector="Expander">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+    </Style>
+    <Style Selector="Expander /template/ ToggleButton#ExpanderHeader">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchControl}"/>
+        <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
+    </Style>
+    <Style Selector="Expander /template/ ToggleButton#ExpanderHeader:checked">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}"/>
+        <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+    </Style>
+    <Style Selector="Expander /template/ ToggleButton#ExpanderHeader:pointerover /template/ Border#ToggleButtonBackground">
+        <Setter Property="Background" Value="{DynamicResource WorkbenchHover}"/>
     </Style>
     <Style Selector="Expander.explorer /template/ ToggleButton">
         <Setter Property="Background" Value="{DynamicResource WorkbenchPanel}"/>

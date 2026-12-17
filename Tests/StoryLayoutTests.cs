@@ -4,12 +4,44 @@ using RenPyVisualScriptMVVM.Modules.GraphEditor.Services;
 using Xunit;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.VisualTree;
 using RenPyVisualScriptMVVM.Modules.GraphEditor.Controls;
 
 namespace GraphSync.Tests;
 
 public class StoryLayoutTests
 {
+    [AvaloniaFact]
+    public void CardPreviewFillsBodyAndMissingImageHasPlaceholder()
+    {
+        using var sample = Environment.GetEnvironmentVariable("GRAPH_SAMPLE_IMAGE") is { } source
+            ? new Avalonia.Media.Imaging.Bitmap(source) : null;
+        var image = sample is null ? Node.CreatePlaceholderImageBrush() :
+            new ImageBrush(sample) { Stretch = Stretch.UniformToFill };
+        var start = new Node { Title = "start", ImageBackground = image, X = 175, Y = 100 };
+        var next = new Node { Title = "chapter_1", X = 470, Y = 100 };
+        var canvas = new GraphCanvas { Background = Brush.Parse("#1C1E22") };
+        canvas.Nodes.AddRange([start, next]);
+        canvas.Edges.Add(new Edge(start, next));
+        var window = new Window { Content = canvas, Width = 1490, Height = 400 };
+        window.Show();
+        try
+        {
+            canvas.ApplyViewport(100, 0, 2);
+            using var frame = window.CaptureRenderedFrame();
+            if (Environment.GetEnvironmentVariable("GRAPH_CARD_PREVIEW") is { } path)
+                frame!.Save(path);
+            var body = canvas.Children.OfType<Border>().Single(b => b.DataContext == start);
+            var preview = body.GetVisualDescendants().OfType<Border>().Single(b => b.Background == image);
+            Assert.Equal(body.Bounds.Width - 2, preview.Bounds.Width);
+            Assert.Equal(body.Bounds.Height - 2 - 58, preview.Bounds.Height);
+            Assert.Single(canvas.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Нет превью");
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaFact]
     public void RebuildMergesStaleFragmentsAndFollowsLongerBranchWithUndo()
     {

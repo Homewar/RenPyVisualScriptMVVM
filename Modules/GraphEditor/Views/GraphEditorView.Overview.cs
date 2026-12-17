@@ -354,19 +354,33 @@ public partial class GraphEditorView
 
     private void OpenSceneSource(object? sender, RoutedEventArgs e) => GraphCanvas.NavigateToSelectedDeclaration();
 
+    private bool _openingStoryScene;
+
     private async void OpenSceneInStoryEditor(object? sender, RoutedEventArgs e)
     {
-        if (GraphCanvas.SelectedNode is not { SourceFilePath: { } path, OriginalName: { } name } ||
+        if (_openingStoryScene || GraphCanvas.SelectedNode is not { SourceFilePath: { } path, OriginalName: { } name } ||
             _subscribedViewModel?.OpenStorySceneAsync is not { } open)
             return;
-        if (await open(name, path))
+        _openingStoryScene = true;
+        SceneStoryButton.IsEnabled = false;
+        try
         {
-            GraphCanvas.ActivateScriptEditor();
+            if (await open(name, path))
+            {
+                GraphCanvas.ActivateScriptEditor();
+                return;
+            }
         }
-        else
+        catch (Exception error)
         {
-            ScenePreviewTitle.Text = "Не удалось открыть сцену в редакторе сюжета";
+            System.Diagnostics.Debug.WriteLine(error);
         }
+        finally
+        {
+            _openingStoryScene = false;
+            RefreshScenePreview();
+        }
+        ScenePreviewTitle.Text = "Не удалось открыть сцену в редакторе сюжета";
     }
 
     private void RefreshScenePreview()
@@ -376,7 +390,7 @@ public partial class GraphEditorView
         var node = GraphCanvas.SelectedNode;
         ScenePreviewTitle.Text = node?.Title ?? "Выберите сцену";
         SceneSourceButton.IsEnabled = node is { IsMenuConnector: false, IsScreenConnector: false, SourceStartLine: > 0 };
-        SceneStoryButton.IsEnabled = SceneSourceButton.IsEnabled && node?.OriginalName is not null &&
+        SceneStoryButton.IsEnabled = !_openingStoryScene && SceneSourceButton.IsEnabled && node?.OriginalName is not null &&
             _subscribedViewModel?.OpenStorySceneAsync is not null;
         var image = node?.SourceFilePath is null ? null : GraphCanvas.GetNodePreview(node);
         ScenePreviewImage.Background = image;

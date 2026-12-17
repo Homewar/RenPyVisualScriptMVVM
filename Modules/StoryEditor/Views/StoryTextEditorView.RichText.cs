@@ -600,6 +600,10 @@ public partial class StoryTextEditorView
     {
         StopPreview();
         ClearImages();
+        // Avalonia can measure the old runs on reattach before ScheduleRichPreview runs.
+        // Drop references to the project's typefaces before unregistering the collection.
+        PreviewText.Inlines?.Clear();
+        StoryTextEditor.TextArea.TextView.Redraw();
         _richColorizer.Fonts.Clear();
     }
 

@@ -293,6 +293,21 @@ public sealed class RichStoryEditorTests
             Assert.Equal(editorFont, Assert.Single(runs, run => run.Text == "Custom").FontFamily);
             Assert.Equal(editorFont, Assert.Single(runs, run => run.Text == "Direct").FontFamily);
             Assert.Equal(FontFamily.Default, Assert.Single(runs, run => run.Text == "Plain ").FontFamily);
+            // Switching back from the graph can measure the preview before the queued render.
+            window.Content = null;
+            window.UpdateLayout();
+            Assert.False(view.IsAttachedToVisualTree());
+            Assert.False(FontManager.Current.TryGetGlyphTypeface(new Typeface(editorFont), out _));
+            Assert.True(await vm.NavigateToLabelAsync("start", Path.Combine(game, "script.rpy")));
+            window.Content = view;
+            window.UpdateLayout();
+            preview.InvalidateMeasure();
+            preview.Measure(new Size(900, 500));
+            await WaitUntil(() => preview.Inlines!.OfType<Avalonia.Controls.Documents.Run>()
+                .Any(run => run.Text == "Direct" && run.FontFamily != editorFont));
+            var restored = preview.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Single(run => run.Text == "Direct");
+            Assert.True(FontManager.Current.TryGetGlyphTypeface(new Typeface(restored.FontFamily), out var restoredFace));
+            Assert.Equal("Inter", restoredFace!.FamilyName);
             Assert.Contains("{font=cla}", vm.ActiveMarkup);
             Assert.False(vm.IsDocumentModified);
         }
@@ -337,6 +352,47 @@ public sealed class RichStoryEditorTests
             using (var context = group.Open())
                 layer.Render(context);
             return group.Children;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task GraphNavigationLoadsOnlyTheRequestedSceneAndAttachingDoesNotReindex()
+    {
+        var root = Directory.CreateTempSubdirectory("renpy-graph-story-").FullName;
+        var game = Directory.CreateDirectory(Path.Combine(root, "game")).FullName;
+        var path = Path.Combine(game, "script.rpy");
+        File.WriteAllText(path, "label start:\n    \"First scene\"\n    jump next_scene\nlabel next_scene:\n    \"Second scene\"\n    return\n");
+        var log = new DatabaseLogService();
+        var indexOnUiThread = false;
+        log.EntryAdded += entry =>
+        {
+            if (entry.Operation == nameof(StoryStorageService.RebuildProjectIndexAsync) &&
+                Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+                indexOnUiThread = true;
+        };
+        var context = new ProjectContext { ProjectName = "Graph navigation", ProjectPath = root };
+        var storage = new StoryStorageService(new RenPyStoryParser(), log);
+        var vm = new StoryTextEditorWindowViewModel(context, storage, new TestDialogs());
+        var view = new StoryTextEditorView { DataContext = vm };
+        var window = new Window { Width = 1000, Height = 700, Content = view };
+        try
+        {
+            Assert.True(await vm.NavigateToLabelAsync("next_scene", path));
+            window.Show();
+            await vm.InitializeAsync();
+            var editor = view.FindControl<AvaloniaEdit.TextEditor>("StoryTextEditor")!;
+            await WaitUntil(() => editor.Text.Contains("Second scene"));
+            Assert.Equal("next_scene", vm.SelectedLabel?.Name);
+            Assert.False(indexOnUiThread);
+            Assert.Single(log.Entries, entry => entry.Operation == nameof(StoryStorageService.RebuildProjectIndexAsync)
+                && entry.Message.StartsWith("Start."));
+            Assert.Single(log.Entries, entry => entry.Operation == nameof(StoryStorageService.ReadStoryTextFragmentsAsync));
+        }
+        finally
+        {
+            window.Close();
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Directory.Delete(root, recursive: true);
         }
     }
 

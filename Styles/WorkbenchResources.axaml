@@ -19,6 +19,16 @@
     <SolidColorBrush x:Key="WorkbenchWarning" Color="#E2B871"/>
     <SolidColorBrush x:Key="WorkbenchError" Color="#F08C91"/>
     <SolidColorBrush x:Key="WorkbenchGrid" Color="#343841"/>
+    <!-- Fluent reads these brushes inside popup templates, outside the editor's visual tree. -->
+    <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="WorkbenchPopup"/>
+    <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="WorkbenchBorder"/>
+    <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="WorkbenchPopup"/>
+    <StaticResource x:Key="MenuFlyoutPresenterBorderBrush" ResourceKey="WorkbenchBorder"/>
+    <StaticResource x:Key="MenuFlyoutItemForegroundPointerOver" ResourceKey="WorkbenchText"/>
+    <StaticResource x:Key="MenuFlyoutItemForegroundPressed" ResourceKey="WorkbenchText"/>
+    <StaticResource x:Key="MenuFlyoutSubItemChevron" ResourceKey="WorkbenchMuted"/>
+    <StaticResource x:Key="MenuFlyoutSubItemChevronPointerOver" ResourceKey="WorkbenchText"/>
+    <StaticResource x:Key="MenuFlyoutSubItemChevronSubMenuOpened" ResourceKey="WorkbenchAccent"/>
     <FontFamily x:Key="WorkbenchCodeFont">Consolas,Menlo,monospace</FontFamily>
     <x:Double x:Key="WorkbenchBodySize">13</x:Double>
     <x:Double x:Key="WorkbenchCaptionSize">11</x:Double>

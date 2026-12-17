@@ -615,37 +615,40 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 ClipToBounds = true
             };
 
-            var content = new Canvas { IsHitTestVisible = false };
-            body.Child = content;
-            var header = new Border
+            var content = new Grid
             {
-                Width = width, Height = 29 * _viewportScale, Background = NodeHeader
+                IsHitTestVisible = false,
+                RowDefinitions =
+                {
+                    new RowDefinition(29 * _viewportScale, GridUnitType.Pixel),
+                    new RowDefinition(1, GridUnitType.Star)
+                }
             };
+            body.Child = content;
+            var header = new Border { Background = NodeHeader };
             content.Children.Add(header);
             if (_renamingNode != node)
             {
                 var title = new TextBlock
                 {
                     Text = $"{(IsFixedForArrangement(node) ? "🔒 " : "")}{(node.IsPython ? "Python" : $"Метка · {node.Title}")}",
-                    Width = Math.Max(1, width - (warning is null ? 28 : 45) * _viewportScale),
+                    Margin = new Thickness(12 * _viewportScale, 0, (warning is null ? 16 : 33) * _viewportScale, 0),
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
                     FontSize = Math.Max(9, 14 * _viewportScale), FontWeight = FontWeight.SemiBold,
                     TextTrimming = TextTrimming.CharacterEllipsis, Foreground = node.IsPython ? PythonNodeTitle : Brushes.White
                 };
-                SetLeft(title, 12 * _viewportScale);
-                SetTop(title, 5 * _viewportScale);
-                content.Children.Add(title);
+                header.Child = title;
             }
 
             if (Detail >= CardDetail.Simplified)
             {
+                var image = GetNodePreview(node);
                 var preview = new Border
                 {
-                    Width = 88 * _viewportScale, Height = 88 * (9d / 16) * _viewportScale,
-                    Background = GetNodePreview(node) ?? CardPreviewPlaceholder,
-                    CornerRadius = new CornerRadius(4 * _viewportScale)
+                    Background = image ?? CardPreviewPlaceholder,
+                    Child = image is null ? CreateCardPlaceholder(node) : null
                 };
-                SetLeft(preview, 12 * _viewportScale);
-                SetTop(preview, 35 * _viewportScale);
+                Grid.SetRow(preview, 1);
                 content.Children.Add(preview);
             }
             Place(body, origin.X, origin.Y);
@@ -668,7 +671,35 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                 DrawStartNode(node);
         }
 
-        private static readonly IBrush CardPreviewPlaceholder = Brush.Parse("#383F49");
+        private static readonly IBrush CardPreviewPlaceholder = Brush.Parse("#252A32");
+        private static readonly IBrush PlaceholderInk = Brush.Parse("#919EAF");
+        private static readonly Geometry EmptySceneIcon = Geometry.Parse(
+            "M2 3 H22 V21 H2 Z M2 17 L9 10 L15 16 L18 13 L22 17 M18 8 A2 2 0 1 1 14 8 A2 2 0 1 1 18 8");
+        private static readonly Geometry CodeSceneIcon = Geometry.Parse("M7 6 L1 12 L7 18 M17 6 L23 12 L17 18 M15 2 L9 22");
+
+        private Control CreateCardPlaceholder(Node node)
+        {
+            var scale = _viewportScale;
+            var placeholder = new StackPanel
+            {
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Spacing = 5 * scale
+            };
+            placeholder.Children.Add(new Path
+            {
+                Data = node.IsPython ? CodeSceneIcon : EmptySceneIcon,
+                Width = 23 * scale, Height = 20 * scale, Stretch = Stretch.Uniform,
+                Stroke = PlaceholderInk, StrokeThickness = 1.4 * scale, StrokeJoin = PenLineJoin.Round,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center
+            });
+            if (Detail == CardDetail.Full && !node.IsPython)
+                placeholder.Children.Add(new TextBlock
+                {
+                    Text = "Нет превью", Foreground = PlaceholderInk, FontSize = 11 * scale
+                });
+            return placeholder;
+        }
         private static readonly IBrush PythonNodeTitle = Brush.Parse("#CCBCE8");
         private static readonly IBrush FreePortBrush = Brush.Parse("#A1AAB5");
         private static readonly IBrush UnresolvedPortBrush = Brush.Parse("#D6B77B");
@@ -699,7 +730,22 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                         Foreground = brush, TextTrimming = TextTrimming.CharacterEllipsis,
                         TextAlignment = port.Right ? TextAlignment.Right : TextAlignment.Left, IsHitTestVisible = false
                     };
-                    Place(label, port.Right ? center.X - available - 9 * scale : center.X + 9 * scale, center.Y - 7 * scale);
+                    var x = port.Right ? center.X - available - 9 * scale : center.X + 9 * scale;
+                    if (node.IsLinkConnector)
+                        Place(label, x, center.Y - 7 * scale);
+                    else
+                    {
+                        label.Width = double.NaN;
+                        label.MaxWidth = Math.Max(1, available);
+                        var captionBox = new Border
+                        {
+                            Background = CardDetailSurface, CornerRadius = new CornerRadius(3 * scale),
+                            Padding = new Thickness(4 * scale, scale), Child = label, IsHitTestVisible = false
+                        };
+                        captionBox.Measure(Size.Infinity);
+                        Place(captionBox, port.Right ? center.X - 6 * scale - captionBox.DesiredSize.Width : center.X + 6 * scale,
+                            center.Y - captionBox.DesiredSize.Height / 2);
+                    }
                 }
 
                 if (_isViewportNavigating)
