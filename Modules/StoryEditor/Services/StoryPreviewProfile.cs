@@ -175,7 +175,7 @@ internal sealed class StoryPreviewProfile
                 }
             }
             result.TextboxImage = FindAsset(game, "gui/textbox.png");
-            var images = new Dictionary<string, string>(StringComparer.Ordinal);
+            var backgrounds = new StoryBackgrounds(game, files);
             var scenePath = label is null ? null : Path.GetFullPath(Path.Combine(project, label.FilePath));
             if (scenePath is not null && label is not null && files.Contains(scenePath))
             {
@@ -189,7 +189,6 @@ internal sealed class StoryPreviewProfile
                         return new StorySceneCue(statement.Line, line.StartsWith('$') ? "Python statement" : line);
                     }).ToArray();
             }
-            var refs = new List<(int Line, string Name)>();
             foreach (var script in files.Where(path => Path.GetExtension(path).Equals(".rpy", StringComparison.OrdinalIgnoreCase)))
             {
                 string? styleName = null;
@@ -235,24 +234,11 @@ internal sealed class StoryPreviewProfile
                         if (property.Success)
                             result._styles[styleName][property.Groups[1].Value] = property.Groups[2].Value;
                     }
-                    var image = Regex.Match(line, "^image\\s+([\\w ]+)\\s*=\\s*['\"]([^'\"]+)['\"]");
-                    if (image.Success && FindAsset(game, image.Groups[2].Value) is { } imagePath)
-                        images[image.Groups[1].Value.Trim()] = imagePath;
-                    if (script == scenePath && label is not null && lineNumber >= label.Line)
-                    {
-                        var scene = Regex.Match(line, @"^scene(?:\s+([\w ]+))?(?:#.*)?$");
-                        if (scene.Success)
-                            refs.Add((lineNumber, scene.Groups[1].Value.Trim()));
-                    }
+                    backgrounds.Read(line, lineNumber, string.Equals(script, scenePath,
+                        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
                 }
             }
-            foreach (var (line, image) in refs)
-            {
-                images.TryGetValue(image, out var path);
-                path ??= files.FirstOrDefault(file => Path.GetExtension(file).ToLowerInvariant() is ".png" or ".jpg" or ".webp"
-                    && Path.GetFileNameWithoutExtension(file).Replace('_', ' ').Equals(image, StringComparison.OrdinalIgnoreCase));
-                result._scenes.Add((line, path ?? ""));
-            }
+            result._scenes.AddRange(backgrounds.Resolve(result.Width, result.Height));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) { }
         return result;

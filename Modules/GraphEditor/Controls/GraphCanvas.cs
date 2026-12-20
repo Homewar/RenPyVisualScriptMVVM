@@ -1484,10 +1484,12 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
 
             OpenGraphContextMenu(new ContextMenu
             {
-                ItemsSource = new[] { BuildTransitionsMenu(node), BuildVisibilityMenu(node), BuildMoveMenu(targetNodes),
+                ItemsSource = new Control[] { BuildTransitionsMenu(node), runFromHereMenuItem, BuildVisibilityMenu(node),
+                    new Separator(), BuildMoveMenu(targetNodes),
                     BuildSectionCreationMenu(targetNodes),
                     BuildChapterMembershipMenu(targetNodes),
-                    comment, runFromHereMenuItem, renameMenuItem, endBranchMenuItem, assignRouteMenuItem, removeFromRouteMenuItem,
+                    new Separator(), comment, renameMenuItem, endBranchMenuItem,
+                    new Separator(), assignRouteMenuItem, removeFromRouteMenuItem, new Separator(),
                     BuildDeleteNodesItem(targetNodes.ToArray(), bypass: false), BuildDeleteNodesItem(targetNodes.ToArray(), bypass: true) },
                 Placement = PlacementMode.Pointer
             });
@@ -1495,7 +1497,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
 
         private void ShowEdgeContextMenu(Edge edge, Point point)
         {
-            var items = new List<MenuItem> { BuildManualRouteMenu(edge, point) };
+            var items = new List<Control> { BuildManualRouteMenu(edge, point) };
             if (CanAnnotateTransition(edge))
                 items.Add(AnnotationAction("Добавить комментарий", () => AddAttachedNote(null, TransitionKey(edge), point)));
             var properties = new MenuItem { Header = "Свойства перехода" };
@@ -1512,7 +1514,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
             };
 
             if (CanEditEdgeSource(edge) || edge.Start.IsGeneratedManually)
-                items.Add(menuItem);
+                items.AddRange([new Separator(), menuItem]);
             if (CanEditEdgeSource(edge))
             {
                 var insert = new MenuItem { Header = "Вставить метку в переход" };
@@ -1568,7 +1570,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
 
             var openGroup = new MenuItem { Header = "Открыть группу" };
             openGroup.Click += (_, _) => EnterChapter(note.GroupId);
-            var items = new List<MenuItem> { editMenuItem, BuildNoteColorMenu(note), BuildNoteSizeMenu(note),
+            var items = new List<Control> { editMenuItem, new Separator(), BuildNoteColorMenu(note), BuildNoteSizeMenu(note),
                 AnnotationAction(note.Emphasized ? "Обычный текст" : "Полужирный текст",
                     () => ChangeAnnotation(() => note.Emphasized = !note.Emphasized)),
                 AnnotationAction(note.Collapsed ? "Развернуть" : "Свернуть",
@@ -1580,7 +1582,7 @@ namespace RenPyVisualScriptMVVM.Modules.GraphEditor.Controls
                     copy.X += 28;
                     copy.Y += 28;
                     Notes.Add(copy);
-                })), deleteMenuItem };
+                })), new Separator(), deleteMenuItem };
             if (note.Kind == "group")
             {
                 items.Insert(0, openGroup);

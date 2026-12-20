@@ -63,6 +63,18 @@ namespace RenPyVisualScriptMVVM.Modules.Editors.Views
         private readonly BreakpointLineColorizer _breakpointColorizer;
 
         private CompletionWindow? _completionWindow;
+        public event EventHandler<int>? StoryLineRequested;
+
+        private bool CanOpenStory => StoryLineRequested != null &&
+            System.IO.Path.GetExtension(FilePath)?.Equals(".rpy", StringComparison.OrdinalIgnoreCase) == true;
+
+        private MenuItem StoryLineItem(int line)
+        {
+            var item = new MenuItem { Header = "Открыть в сюжете · F12" };
+            item.Click += (_, _) => StoryLineRequested?.Invoke(this, line);
+            return item;
+        }
+
         private int? _contextMenuLine;
 
         //вынести в отдельный файл или класс, если нужно будет расширять
@@ -282,6 +294,12 @@ namespace RenPyVisualScriptMVVM.Modules.Editors.Views
             // сохранение файла ctrl + s
             textEditor.KeyDown += (sender, e) =>
             {
+                if (e.Key == Key.F12 && e.KeyModifiers == KeyModifiers.None && CanOpenStory)
+                {
+                    StoryLineRequested?.Invoke(this, textEditor.TextArea.Caret.Line);
+                    e.Handled = true;
+                    return;
+                }
                 if (e.Key == Key.F9 && DataContext is TabItemModel tab)
                 {
                     TryToggleStartPoint(tab, textEditor.TextArea.Caret.Line);
@@ -372,6 +390,7 @@ namespace RenPyVisualScriptMVVM.Modules.Editors.Views
 
             textEditor.TextArea.TextEntering += TextArea_TextEntering;
             textEditor.TextArea.TextEntered += TextArea_TextEntered;
+            textEditor.AddHandler(PointerPressedEvent, OpenStoryOnControlClick, Avalonia.Interactivity.RoutingStrategies.Tunnel);
             textEditor.PointerPressed += TextEditor_PointerPressed;
         }
 
@@ -638,13 +657,29 @@ namespace RenPyVisualScriptMVVM.Modules.Editors.Views
             e.Handled = true;
         }
 
+        private int? StoryLineAtPointer(PointerPressedEventArgs e)
+        {
+            var view = textEditor.TextArea.TextView;
+            if (!view.VisualLinesValid) return null;
+            var y = e.GetPosition(view).Y + view.ScrollOffset.Y;
+            return view.VisualLines.FirstOrDefault(l => y >= l.VisualTop && y < l.VisualTop + l.Height)?.FirstDocumentLine.LineNumber;
+        }
+
+        private void OpenStoryOnControlClick(object? sender, PointerPressedEventArgs e)
+        {
+            if (e.KeyModifiers != KeyModifiers.Control || !e.GetCurrentPoint(textEditor).Properties.IsLeftButtonPressed ||
+                !CanOpenStory || StoryLineAtPointer(e) is not int line) return;
+            e.Handled = true;
+            StoryLineRequested?.Invoke(this, line);
+        }
+
         private void TextEditor_PointerPressed(object? sender, PointerPressedEventArgs e)
         {
             var currentPoint = e.GetCurrentPoint(textEditor);
             if (!currentPoint.Properties.IsRightButtonPressed)
                 return;
 
-            ShowTextFormattingContextMenu();
+            ShowTextFormattingContextMenu(StoryLineAtPointer(e));
             e.Handled = true;
         }
 
@@ -654,6 +689,8 @@ namespace RenPyVisualScriptMVVM.Modules.Editors.Views
                 return 0;
 
             var textView = textEditor.TextArea.TextView;
+            if (textView.VisualLinesValid && textView.GetVisualLineFromVisualTop(y + textView.ScrollOffset.Y) is { } visual)
+                return visual.FirstDocumentLine.LineNumber;
             var lineHeight = Math.Max(1.0, textView.DefaultLineHeight);
             var scrollY = textView.ScrollOffset.Y;
             var line = (int)Math.Floor((scrollY + y) / lineHeight) + 1;
@@ -703,12 +740,14 @@ namespace RenPyVisualScriptMVVM.Modules.Editors.Views
 
             var contextMenu = new ContextMenu
             {
-                ItemsSource = new object[] { infoItem, toggleItem, clearItem }
+                ItemsSource = CanOpenStory
+                    ? new object[] { StoryLineItem(line), new Separator(), infoItem, toggleItem, clearItem }
+                    : new object[] { infoItem, new Separator(), toggleItem, clearItem }
             };
             contextMenu.Open(textEditor);
         }
 
-        private void ShowTextFormattingContextMenu()
+        private async void ShowTextFormattingContextMenu(int? line)
         {
             var hasSelection = textEditor.SelectionLength > 0;
 
@@ -721,20 +760,56 @@ namespace RenPyVisualScriptMVVM.Modules.Editors.Views
                     CreateWrapMenuItem("Italic", "{i}", "{/i}", hasSelection),
                     CreateWrapMenuItem("Underline", "{u}", "{/u}", hasSelection),
                     CreateWrapMenuItem("Strike", "{s}", "{/s}", hasSelection),
+                    new Separator(),
                     CreateWrapMenuItem("No-wrap", "{nw}", "", hasSelection),
                     CreateWrapMenuItem("Wait", "{w}", "", hasSelection),
                     CreateWrapMenuItem("Fast", "{fast}", "", hasSelection),
+                    new Separator(),
                     CreateWrapMenuItem("Color", "{color=#ffffff}", "{/color}", hasSelection),
                     CreateWrapMenuItem("Size", "{size=+10}", "{/size}", hasSelection),
                     CreateWrapMenuItem("Font", "{font=your_font.ttf}", "{/font}", hasSelection)
                 }
             };
 
-            var contextMenu = new ContextMenu
+            var commands = new List<Control>();
+            void Add(string title, Action run)
             {
-                ItemsSource = new object[] { formattingMenu }
-            };
-            contextMenu.Open(textEditor);
+                var item = new MenuItem { Header = title };
+                item.Click += (_, _) => { textEditor.TextArea.Focus(); run(); };
+                commands.Add(item);
+            }
+
+            var editable = !textEditor.IsReadOnly;
+            var document = textEditor.Document;
+            var start = textEditor.SelectionStart;
+            var length = textEditor.SelectionLength;
+            var canPaste = false;
+            if (editable && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            {
+                try { canPaste = !string.IsNullOrEmpty(await clipboard.GetTextAsync()); }
+                catch (Exception) { /* Clipboard may be locked by another application. */ }
+            }
+            if (document != textEditor.Document || start != textEditor.SelectionStart ||
+                length != textEditor.SelectionLength || TopLevel.GetTopLevel(this) == null) return;
+            if (!hasSelection && CanOpenStory && line is int target)
+            {
+                commands.Add(StoryLineItem(target));
+                commands.Add(new Separator());
+            }
+            if (editable && textEditor.CanUndo) Add("Undo", () => textEditor.Undo());
+            if (editable && textEditor.CanRedo) Add("Redo", () => textEditor.Redo());
+            if (commands.Count > 0 && commands[^1] is not Separator) commands.Add(new Separator());
+            if (hasSelection && editable) Add("Cut", textEditor.Cut);
+            if (hasSelection) Add("Copy", textEditor.Copy);
+            if (canPaste) Add("Paste", textEditor.Paste);
+            if (document != null && length < document.TextLength) Add("Select all", textEditor.SelectAll);
+            if (hasSelection && editable)
+            {
+                commands.Add(new Separator());
+                commands.Add(formattingMenu);
+            }
+            if (commands.Count > 0 && commands[^1] is Separator) commands.RemoveAt(commands.Count - 1);
+            if (commands.Count > 0) new ContextMenu { ItemsSource = commands }.Open(textEditor);
         }
 
         private MenuItem CreateWrapMenuItem(string header, string prefix, string suffix, bool isEnabled)

@@ -13,7 +13,7 @@ internal static class VideoFramePreview
         MediaPreviewEngine.Create("--vout=dummy", "--no-audio", "--avcodec-hw=none",
             "--no-sub-autodetect-file", "--no-metadata-network-access"));
 
-    public static (Bitmap Bitmap, string Resolution) Capture(string path, CancellationToken cancellationToken)
+    public static (Bitmap Bitmap, string Resolution) Capture(string path, CancellationToken cancellationToken, uint snapshotWidth = 256)
     {
         var filename = Path.Combine(Path.GetTempPath(), $"renpy-frame-{Guid.NewGuid():N}.png");
         using var media = new Media(Decoder.Value, path, FromType.FromPath);
@@ -29,7 +29,7 @@ internal static class VideoFramePreview
                 cancellationToken.ThrowIfCancellationRequested();
                 if (player.State is VLCState.Error or VLCState.Ended)
                     break;
-                if (player.VoutCount > 0 && player.TakeSnapshot(0, filename, 256, 0))
+                if (player.VoutCount > 0 && player.TakeSnapshot(0, filename, snapshotWidth, 0))
                 {
                     using var input = File.OpenRead(filename);
                     uint width = 0, height = 0;

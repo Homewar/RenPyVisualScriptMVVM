@@ -37,6 +37,7 @@ public sealed class RichStoryText
     public string? SpecialAt(int offset) =>
         offset >= 0 && offset < _atoms.Length && _atoms[offset].Special ? _atoms[offset].Source : null;
 
+    internal bool HasOrdinaryText(int start, int length) => _atoms.Skip(start).Take(length).Any(atom => !atom.Special);
     public bool HasSpecial(int start, int length) => _atoms.Skip(start).Take(length).Any(atom => atom.Special);
     public bool HasOpaqueScope(int start, int length) =>
         _atoms.Skip(start).Take(length).Any(atom => atom.Tags.Any(tag => !FormatTags.Contains(tag.Name)));
@@ -105,7 +106,8 @@ public sealed class RichStoryText
             {
                 if (ch == '\r' && i < source.Length && source[i] == '\n')
                     i++;
-                atoms.Add(new Atom(Marker, source[start..i], tags, true));
+                // A line break occupies one editable character within this dialogue.
+                atoms.Add(new Atom('\n', source[start..i], tags));
             }
             else
                 atoms.Add(new Atom(ch, source[start..i], tags));

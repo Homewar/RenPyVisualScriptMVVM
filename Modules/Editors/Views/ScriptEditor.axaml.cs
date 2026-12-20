@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -152,15 +153,53 @@ public partial class ScriptEditor : Window
                 return true;
             if (result != SaveChangesDialogResult.Save)
                 return false;
-            if (story.HasPendingSourceDraft)
-            {
-                await _dialogService.ShowMessageAsync(this, "Story dialogue", "Apply or discard the Source draft before saving.");
-                return false;
-            }
-            await story.SaveAllCmd.ExecuteAsync(null);
-            return !story.IsDocumentModified;
+            return await StoryTextEditorHost.SaveStoryAsync();
         }
         finally { _isClosePromptOpen = false; }
+    }
+
+    private async void OpenStoryLine_OnRequested(object? sender, int line)
+    {
+        if (sender is not AvaloniaEdit { DataContext: TabItemModel tab } || ViewModel is not { } vm) return;
+        var story = vm.StoryTextEditorVm;
+        if (tab.IsModified)
+        {
+            if (!await _dialogService.ShowConfirmDialogAsync(this, "Переход в сюжет",
+                    "Сохранить изменения кода, чтобы открыть актуальную строку в сюжете?", "Сохранить и перейти")) return;
+            try
+            {
+                tab.SaveToDisk(vm.ProjectPath, tab.ScriptText);
+                tab.FileSavedCommand.Execute(null);
+            }
+            catch (Exception error)
+            {
+                await _dialogService.ShowMessageAsync(this, "Ошибка сохранения", error.Message);
+                return;
+            }
+        }
+        var update = vm.ScriptIndexUpdate;
+        if (update == null) await story.InitializeAsync();
+        else
+        {
+            await update;
+            await story.InitializeFromScriptIndexAsync();
+        }
+        if (ViewModel != vm || tab.IsModified || !vm.Tabs.Contains(tab)) return;
+        var scene = story.SceneAtSourceLine(tab.FilePath, line);
+        if (scene == null)
+        {
+            await _dialogService.ShowMessageAsync(this, "Переход в сюжет", "Для этой строки не найдена сцена в редакторе сюжета.");
+            return;
+        }
+        ShowPane(_workspacePanes["Story"]);
+        await StoryTextEditorHost.OpenSourceLineAsync(scene, line);
+    }
+
+    internal async Task ShowStoryGraphAsync(string name, string path)
+    {
+        if (ViewModel is not { } vm) return;
+        await vm.OpenGraphWindowAsync();
+        _workspaceGraph?.FocusLabel(name, path);
     }
 
     private void CloseLinkedEditorWindows()

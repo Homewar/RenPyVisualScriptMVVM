@@ -252,6 +252,7 @@ public sealed partial class ScriptEditorViewModel : BaseViewModel
         if (e.PropertyName is nameof(IProjectContext.ProjectPath))
         {
             OnPropertyChanged(nameof(ProjectPath));
+            ScriptIndexUpdate = null;
             StoryTextEditorVm.ResetForProjectChange();
             _activeGraphViewModel?.CloseRequested?.Invoke();
             RefreshStructure();
@@ -1608,6 +1609,8 @@ public sealed partial class ScriptEditorViewModel : BaseViewModel
         }
     }
 
+    internal Task? ScriptIndexUpdate { get; private set; }
+
     private void OnTabFileSaved(TabItemModel tab)
     {
         tab.MarkSaved();
@@ -1615,7 +1618,8 @@ public sealed partial class ScriptEditorViewModel : BaseViewModel
         if (!Path.GetExtension(tab.FilePath).Equals(".rpy", StringComparison.OrdinalIgnoreCase))
             return;
 
-        RefreshStructure(refreshFileTree: false);
+        ScriptIndexUpdate = RefreshStructureAsync(refreshFileTree: false);
+        StoryTextEditorVm.InvalidateScriptIndex();
         _ = _activeGraphViewModel?.RequestSourceRefresh([tab.FilePath], fromEditor: true);
     }
 

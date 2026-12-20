@@ -2,8 +2,18 @@ using System;
 
 namespace RenPyVisualScriptMVVM.Modules.StoryEditor.Models;
 
-public sealed class StoryTextLabelItem
+public sealed class StoryTextLabelItem : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
 {
+    private bool _changed;
+    internal void MarkChanged(bool changed)
+    {
+        if (_changed == changed) return;
+        _changed = changed;
+        OnPropertyChanged(nameof(DisplayName));
+    }
+    internal bool ShowPath { get; set; }
+    public string DisplayName => (_changed ? "● " : "") + Name + (ShowPath ? " · " + FilePath : "");
+
     public Guid Id { get; }
     public string Name { get; }
     public string FilePath { get; }

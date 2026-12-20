@@ -15,6 +15,7 @@ The project is in an early stage of development. Some interfaces and service fil
 - View the story structure as a graph based on label transitions.
 - Visually edit the graph structure and synchronize changes back to `.rpy` files.
 - Edit story text separately without directly editing code.
+- Check Russian spelling offline in the story editor. Use F7 to find the next spelling issue and right-click or press Ctrl+. for suggestions. Project words are saved in `.projectSettings/story-dictionary.txt`.
 - Browse the project file tree.
 - Preview images, animations, videos, audio files, and fonts in the project resources.
 - Edit IDE settings, project settings, and Ren'Py GUI settings.
@@ -158,7 +159,6 @@ The generated artifacts are placed in the `publish/` folder.
 Planned future improvements:
 
 - Add translation tools to the story editor so story text can be translated directly inside the application.
-- Add spell checking and spelling issue highlighting.
 - Improve the code editor with diagnostics, including warnings and errors, more advanced syntax highlighting, and an expanded snippet set.
 - Add a scene and Ren'Py screen/window builder with preview support, making it easier to see how scenes and UI windows will look in-game.
 - Expand the story graph to show where global variables are changed and which labels use them.
@@ -198,6 +198,7 @@ RenPy Visual Script MVVM - настольный редактор для Ren'Py-�
 - Графовое представление сюжета по label-переходам.
 - Визуальное редактирование структуры графа и синхронизация изменений обратно в `.rpy`-файлы.
 - Отдельный редактор текста сюжета без прямого редактирования кода.
+- Проверка русской орфографии работает без интернета. F7 переходит к следующей опечатке. Правый клик или Ctrl+точка открывают варианты исправления. Слова проекта хранятся в `.projectSettings/story-dictionary.txt`. Проверку можно отключить в меню «Ещё» → «Орфография · RU».
 - Просмотр дерева файлов проекта.
 - Предпросмотр изображений, анимаций, видео, аудио и шрифтов в ресурсах проекта.
 - Редактирование IDE-настроек, project settings и GUI-настроек Ren'Py.
@@ -341,7 +342,6 @@ dotnet publish .\RenPyVisualScriptMVVM.csproj -c Release -r win-x64 --self-conta
 В планах:
 
 - Добавить в редактор сюжета инструменты перевода текста прямо внутри приложения.
-- Добавить проверку орфографии и подсветку орфографических ошибок.
 - Развить редактор кода: диагностика предупреждений и ошибок, более продвинутая подсветка синтаксиса и расширенный набор сниппетов.
 - Добавить окно сборки сцен и Ren'Py screens/windows с предпросмотром, чтобы заранее видеть, как сцена или окно будет выглядеть в игре.
 - Расширить возможности графа: показывать, где изменяются глобальные переменные и в каких лейблах они используются.

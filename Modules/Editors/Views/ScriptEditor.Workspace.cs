@@ -15,6 +15,7 @@ using Avalonia.Media;
 using RenPyVisualScriptMVVM.Modules.Editors.ViewModels;
 using RenPyVisualScriptMVVM.Modules.GraphEditor.ViewModels;
 using RenPyVisualScriptMVVM.Modules.GraphEditor.Views;
+using RenPyVisualScriptMVVM.Modules.StoryEditor.Views;
 
 namespace RenPyVisualScriptMVVM.Modules.Editors.Views;
 
@@ -27,6 +28,7 @@ public partial class ScriptEditor
 
     private sealed class WorkspaceLayout
     {
+        public StoryTextEditorView.LayoutSettings? Story { get; init; }
         public Dictionary<string, PaneLayout> Panes { get; init; } = new();
         public Dictionary<DockPosition, double> Sizes { get; init; } = new();
     }
@@ -68,7 +70,7 @@ public partial class ScriptEditor
                 if (JsonSerializer.Deserialize<WorkspaceLayout>(File.ReadAllText(WorkspaceLayoutPath)) is { } layout)
                     _workspaceLayout = new WorkspaceLayout
                     {
-                        Panes = layout.Panes ?? new(), Sizes = layout.Sizes ?? new()
+                        Story = layout.Story, Panes = layout.Panes ?? new(), Sizes = layout.Sizes ?? new()
                     };
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }
@@ -78,6 +80,8 @@ public partial class ScriptEditor
             if (double.IsFinite(size) && size > 0)
                 _dockSizes[position] = size;
 
+        StoryTextEditorHost.ShowGraph = ShowStoryGraphAsync;
+        if (_workspaceLayout.Story is { } storySettings) StoryTextEditorHost.RestoreLayout(storySettings);
         DockStaging.Children.Clear();
         RegisterPane("Explorer", "Project Explorer", ExplorerDock, DockPosition.Right);
         RegisterPane("Story", "Story Text", StoryTextEditorHost, DockPosition.Center);
@@ -142,6 +146,7 @@ public partial class ScriptEditor
         AddPlacement("Dock as Tab", DockPosition.Center);
         var hide = new MenuItem { Header = "Hide Panel" };
         hide.Click += (_, _) => HidePane(pane);
+        menu.Items.Add(new Separator());
         menu.Items.Add(hide);
 
         handle.PointerPressed += (_, e) =>
@@ -479,7 +484,7 @@ public partial class ScriptEditor
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, JsonSerializer.Serialize(new WorkspaceLayout
                 {
-                    Panes = _workspaceLayout.Panes, Sizes = _dockSizes
+                    Story = StoryTextEditorHost.CaptureLayout(), Panes = _workspaceLayout.Panes, Sizes = _dockSizes
                 }));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }

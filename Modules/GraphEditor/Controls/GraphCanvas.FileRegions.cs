@@ -489,6 +489,7 @@ public partial class GraphCanvas
                         menu.Items.Add(merge);
                 }
             }
+            menu.Items.Add(new Separator());
             Add("Изменить цвет", () => EditRegionColorRequested?.Invoke(region));
             Add("Добавить комментарий", () => AddAttachedNote(region.SectionId, null, DisplayRegionBounds(region).TopRight));
             Add("Подогнать под содержимое", () => FitRegionToContent(region));
@@ -500,6 +501,7 @@ public partial class GraphCanvas
                 NotifyGraphChanged();
                 RebuildChildren();
             });
+            menu.Items.Add(new Separator());
             Add("Выделить узлы области", () =>
             {
                 if (IsFolded(region))
@@ -514,6 +516,7 @@ public partial class GraphCanvas
                 Add("Вырезать область…", () => SectionClipboardRequested?.Invoke(ClipboardCommand.Cut, region));
                 Add("Дублировать область", () => SectionClipboardRequested?.Invoke(ClipboardCommand.Duplicate, region));
             }
+            menu.Items.Add(new Separator());
             if (!region.PendingCreate && !region.Missing)
                 Add("Удалить физический файл…", () => DeleteFileRequested?.Invoke(region));
             Add("Удалить визуальную область", () =>
@@ -535,10 +538,12 @@ public partial class GraphCanvas
             });
         }
         var targetRegion = RegionAt(point);
+        if (menu.Items.Count > 0) menu.Items.Add(new Separator());
         Add("Добавить заметку", () => AddNewNote(point));
         Add("Создать Label…", () => NodeCreationRequested?.Invoke(point, targetRegion, false));
         Add("Создать Python…", () => NodeCreationRequested?.Invoke(point, targetRegion, true));
         var suggested = new Rect(point, new Size(360, 200));
+        menu.Items.Add(new Separator());
         Add("Создать файловую область", () => FileRegionRequested?.Invoke(true, suggested, []));
         Add("Добавить существующий файл", () => FileRegionRequested?.Invoke(false, suggested, []));
         OpenGraphContextMenu(menu);

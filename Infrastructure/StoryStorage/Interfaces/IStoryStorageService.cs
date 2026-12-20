@@ -13,6 +13,8 @@ public interface IStoryStorageService
     Task<ProjectStructureSnapshot> ReadProjectStructureAsync(string projectPath, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<StoryTextLabelItem>> ReadStoryTextLabelsAsync(string projectPath, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<StoryTextFragmentItem>> ReadStoryTextFragmentsAsync(string projectPath, Guid labelId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<StoryTextFragmentItem>> SearchDialoguesAsync(string projectPath, IReadOnlySet<Guid> labels,
+        string query, IReadOnlySet<string> speakers, CancellationToken token);
     Task UpdateStoryTextFragmentAsync(string projectPath, Guid fragmentId, string plainText, string? projectName = null, CancellationToken cancellationToken = default);
     Task UpdateStoryTextFragmentsAsync(string projectPath, IReadOnlyDictionary<Guid, string> fragmentTexts, string? projectName = null, CancellationToken cancellationToken = default);
     Task UpdateStoryTextFragmentEditsAsync(string projectPath, IReadOnlyList<StoryTextFragmentEdit> fragmentEdits, string? projectName = null, CancellationToken cancellationToken = default);

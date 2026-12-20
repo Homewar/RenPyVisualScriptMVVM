@@ -22,7 +22,6 @@ namespace RenPyVisualScriptMVVM.Infrastructure.StoryStorage.Services;
 
 public sealed class StoryStorageService : IStoryStorageService
 {
-    private static readonly Regex SayLineRegex = new(@"^(?<prefix>\s*(?:(?<speaker>[A-Za-z_][A-Za-z0-9_]*)\s+)?)(?<quote>['""])(?<text>(?:\\.|(?!\k<quote>).)*)(\k<quote>)(?<suffix>.*)$", RegexOptions.Compiled);
     private static readonly SemaphoreSlim IndexGate = new(1, 1);
     private readonly IRenPyStoryParser _parser;
     private readonly IDatabaseLogService _databaseLog;
@@ -215,6 +214,25 @@ public sealed class StoryStorageService : IStoryStorageService
         }
     }
 
+    public async Task<IReadOnlyList<StoryTextFragmentItem>> SearchDialoguesAsync(string projectPath,
+        IReadOnlySet<Guid> labels, string query, IReadOnlySet<string> speakers, CancellationToken token)
+    {
+        await using var db = CreateDbContext(Path.GetFullPath(projectPath));
+        var hits = new List<StoryTextFragmentItem>();
+        // SQLite NOCASE does not fold Cyrillic. Stream only the fields needed for matching.
+        var rows = db.Fragments.AsNoTracking().OrderBy(x => x.LabelId).ThenBy(x => x.SortOrder)
+            .Select(x => new { x.LabelId, x.Id, x.SourceLine, x.SpeakerCode, x.PlainText });
+        await foreach (var row in rows.AsAsyncEnumerable().WithCancellation(token))
+        {
+            if (!labels.Contains(row.LabelId) || !(row.PlainText.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || speakers.Contains(row.SpeakerCode ?? "") || (row.SpeakerCode?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)))
+                continue;
+            hits.Add(new StoryTextFragmentItem(row.Id, row.LabelId, row.SourceLine, row.SpeakerCode, row.PlainText, row.PlainText));
+            if (hits.Count == 100) break;
+        }
+        return hits;
+    }
+
     public async Task UpdateStoryTextFragmentAsync(string projectPath, Guid fragmentId, string plainText, string? projectName = null, CancellationToken cancellationToken = default)
     {
         try
@@ -244,8 +262,7 @@ public sealed class StoryStorageService : IStoryStorageService
             var document = new ScriptDocument(relativeFilePath, await File.ReadAllBytesAsync(absoluteFilePath, cancellationToken));
             if (document.Diagnostic is { } diagnostic)
                 throw new IOException($"{document.Path}: {diagnostic}");
-            var lines = ReadSourceLines(document.Text);
-            var source = ResolveFragmentLine(lines, fragment);
+            var source = ResolveFragmentLine(document.Text, ReadLineOffsets(document.Text), fragment);
             var updated = document.Text[..source.Offset] + ReplaceSayLineText(source.Text, plainText) +
                 document.Text[(source.Offset + source.Text.Length)..];
             ScriptFileWriter.Apply(normalizedPath, new[] { new ScriptPatch(document.Path, document.Hash, document.Encode(updated), document.Text, updated) }, cancellationToken);
@@ -335,11 +352,11 @@ public sealed class StoryStorageService : IStoryStorageService
                 var document = new ScriptDocument(relativeFilePath, await File.ReadAllBytesAsync(absoluteFilePath, cancellationToken));
                 if (document.Diagnostic is { } diagnostic)
                     throw new IOException($"{document.Path}: {diagnostic}");
-                var lines = ReadSourceLines(document.Text);
+                var lines = ReadLineOffsets(document.Text);
                 var updated = document.Text;
                 foreach (var fragment in fileGroup.OrderByDescending(x => x.SourceLine))
                 {
-                    var line = ResolveFragmentLine(lines, fragment);
+                    var line = ResolveFragmentLine(document.Text, lines, fragment);
                     if (deleteIds.Contains(fragment.Id))
                         updated = updated.Remove(line.Offset, line.Length);
                     else
@@ -454,6 +471,19 @@ public sealed class StoryStorageService : IStoryStorageService
         CancellationToken cancellationToken)
     {
         databaseLog.Info(nameof(ReplaceProjectTextIndexAsync), $"Replacing text index for ProjectId={projectId}.");
+
+        // Open story views keep these keys while the explorer rebuilds the shared index.
+        // Match unique labels by file and name, and disambiguate repeated names by line.
+        var previous = await db.Labels.AsNoTracking().Where(l => l.ProjectId == projectId)
+            .Select(l => new { l.Id, l.FilePath, l.Name, l.StartLine, l.ContentHash })
+            .ToListAsync(cancellationToken);
+        var oldLabels = previous.ToLookup(l => (l.FilePath, l.Name));
+        var newLabels = labels.ToLookup(l => (l.FilePath, l.Name));
+        var fragmentIds = await db.Fragments.AsNoTracking().Where(f => f.Label!.ProjectId == projectId)
+            .Select(f => new { f.LabelId, f.SortOrder, f.Id })
+            .ToDictionaryAsync(f => (f.LabelId, f.SortOrder), f => f.Id, cancellationToken);
+
+
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"DELETE FROM StoryWordFormatTags WHERE LabelId IN (SELECT Id FROM StoryLabels WHERE ProjectId = {projectId})",
             cancellationToken);
@@ -470,7 +500,18 @@ public sealed class StoryStorageService : IStoryStorageService
         db.ChangeTracker.Clear();
         db.Labels.AddRange(labels.Select(label =>
         {
-            var entity = MapLabel(label, ComputeLabelHash(label), indexedAtUtc);
+            var key = (label.FilePath, label.Name);
+            var candidates = oldLabels[key];
+            var prior = candidates.Count() == 1 && newLabels[key].Count() == 1
+                ? candidates.First()
+                : candidates.FirstOrDefault(l => l.StartLine == label.StartLine);
+            var hash = ComputeLabelHash(label);
+            var entity = MapLabel(label, hash, indexedAtUtc, prior?.Id);
+            // Never reuse an edit target after the scene content changed on disk.
+            if (prior?.ContentHash == hash)
+                foreach (var fragment in entity.Fragments)
+                    if (fragmentIds.TryGetValue((entity.Id, fragment.SortOrder), out var id))
+                        fragment.Id = id;
             entity.ProjectId = projectId;
             return entity;
         }));
@@ -504,9 +545,9 @@ public sealed class StoryStorageService : IStoryStorageService
         }
     }
 
-    private static StoryLabelEntity MapLabel(ParsedLabel label, string contentHash, DateTimeOffset indexedAtUtc)
+    private static StoryLabelEntity MapLabel(ParsedLabel label, string contentHash, DateTimeOffset indexedAtUtc, Guid? previousId = null)
     {
-        var labelId = Guid.NewGuid();
+        var labelId = previousId ?? Guid.NewGuid();
         return new StoryLabelEntity
         {
             Id = labelId,
@@ -603,7 +644,7 @@ public sealed class StoryStorageService : IStoryStorageService
 
     private static string ReplaceSayLineText(string line, string plainText)
     {
-        var match = SayLineRegex.Match(line);
+        var match = RenPySayStatement.Match(line);
         if (!match.Success)
             throw new InvalidOperationException("Строка больше не похожа на Ren'Py dialogue/say statement.");
 
@@ -614,33 +655,23 @@ public sealed class StoryStorageService : IStoryStorageService
 
     private sealed record SourceLine(int Offset, int Length, string Text);
 
-    private static SourceLine[] ReadSourceLines(string text) =>
+    private static int[] ReadLineOffsets(string text) =>
         Regex.Matches(text, @"[^\r\n]*(?:\r\n|\r|\n|$)").Where(match => match.Length > 0)
-            .Select(match => new SourceLine(match.Index, match.Length, match.Value.TrimEnd('\r', '\n'))).ToArray();
+            .Select(match => match.Index).ToArray();
 
-    private static SourceLine ResolveFragmentLine(IReadOnlyList<SourceLine> lines, StoryTextFragmentEntity fragment)
+    private static SourceLine ResolveFragmentLine(string text, IReadOnlyList<int> lines, StoryTextFragmentEntity fragment)
     {
         var index = fragment.SourceLine - 1;
-        if (index >= 0 && index < lines.Count && IsMatchingFragmentLine(lines[index].Text, fragment))
-            return lines[index];
+        if (index >= 0 && index < lines.Count)
+        {
+            var match = RenPySayStatement.Match(text, lines[index]);
+            if (match.Success && match.Groups["speaker"].Value == (fragment.SpeakerCode ?? "")
+                && RenPySayStatement.Decode(match) == fragment.RawText)
+                return new SourceLine(match.Index, match.Length, match.Groups["statement"].Value);
+        }
 
         throw new InvalidOperationException(
             $"{fragment.Label?.FilePath}:{fragment.SourceLine}: dialogue changed on disk. Reload the story index before editing this line.");
-    }
-
-    private static bool IsMatchingFragmentLine(string line, StoryTextFragmentEntity fragment)
-    {
-        var match = SayLineRegex.Match(line);
-        if (!match.Success)
-            return false;
-
-        var lineSpeaker = match.Groups["speaker"].Success ? match.Groups["speaker"].Value : string.Empty;
-        var fragmentSpeaker = fragment.SpeakerCode ?? string.Empty;
-        if (!string.Equals(lineSpeaker, fragmentSpeaker, StringComparison.Ordinal))
-            return false;
-
-        var lineText = Regex.Unescape(match.Groups["text"].Value);
-        return string.Equals(lineText, fragment.RawText, StringComparison.Ordinal);
     }
 
     private static IReadOnlyList<string> BuildSayReplacementLines(
@@ -650,12 +681,13 @@ public sealed class StoryStorageService : IStoryStorageService
         IReadOnlyList<string>? segmentSpeakerCodes = null,
         IReadOnlyList<string>? markupSegments = null)
     {
-        var match = SayLineRegex.Match(line);
+        var match = RenPySayStatement.Match(line);
         if (!match.Success)
             throw new InvalidOperationException("Line is no longer a Ren'Py dialogue/say statement.");
 
         var indent = Regex.Match(line, @"^\s*").Value;
         var quote = match.Groups["quote"].Value[0];
+        var gap = match.Groups["speaker"].Success ? match.Groups["gap"].Value : " ";
         var suffix = match.Groups["suffix"].Value;
         var split = markupSegments ?? SplitLines(plainText ?? string.Empty);
         if (split.Count == 0)
@@ -668,19 +700,19 @@ public sealed class StoryStorageService : IStoryStorageService
             var lineSpeaker = segmentSpeakerCodes is not null && i < segmentSpeakerCodes.Count
                 ? segmentSpeakerCodes[i]
                 : speakerCode;
-            result.Add(BuildSayLine(indent, lineSpeaker, quote, split[i], lineSuffix));
+            result.Add(BuildSayLine(indent, lineSpeaker, gap, quote, split[i], lineSuffix));
         }
 
         return result;
     }
 
-    private static string BuildSayLine(string indent, string speakerCode, char quote, string plainText, string suffix = "")
+    private static string BuildSayLine(string indent, string speakerCode, string gap, char quote, string plainText, string suffix)
     {
         var builder = new StringBuilder(indent);
         if (!string.IsNullOrWhiteSpace(speakerCode))
         {
             builder.Append(speakerCode.Trim());
-            builder.Append(' ');
+            builder.Append(gap);
         }
 
         builder.Append(quote);
@@ -701,7 +733,8 @@ public sealed class StoryStorageService : IStoryStorageService
 
     private static string ComputeLabelHash(ParsedLabel label)
     {
-        var text = string.Concat("story-label-v2\n", label.RawText);
+        // Fragment order changed when compact and wrapped dialogue became indexable.
+        var text = string.Concat("story-label-v3\n", label.RawText);
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(text));
         return Convert.ToHexString(bytes);
     }

@@ -11,7 +11,6 @@ namespace RenPyVisualScriptMVVM.Infrastructure.StoryStorage.Parsers;
 public sealed class RenPyStoryParser : IRenPyStoryParser
 {
     private static readonly Regex LabelRegex = new(@"^\s*label\s+(?<name>[A-Za-z_][A-Za-z0-9_\.]*)(?:\s*\([^)]*\))?\s*:\s*$", RegexOptions.Compiled);
-    private static readonly Regex SayRegex = new(@"^\s*(?:(?<speaker>[A-Za-z_][A-Za-z0-9_]*)\s+)?(?<quote>['\""])(?<text>(?:\\.|(?!\k<quote>).)*)\k<quote>\s*(?:#.*)?$", RegexOptions.Compiled);
     private static readonly Regex TokenRegex = new(@"(?<space>\s*)(?<word>\S+)(?<tail>\s*)", RegexOptions.Compiled);
     private static readonly HashSet<string> ExcludedFileNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -104,7 +103,7 @@ public sealed class RenPyStoryParser : IRenPyStoryParser
             var endIndex = i + 1 < headers.Count ? headers[i + 1].Index - 1 : lines.Length - 1;
             var bodyLines = lines.Skip(startIndex + 1).Take(Math.Max(0, endIndex - startIndex)).ToArray();
             var rawText = string.Join(Environment.NewLine, bodyLines);
-            var fragments = ParseFragments(bodyLines, startIndex + 2);
+            var fragments = ParseFragments(rawText, startIndex + 2);
             if (fragments.Count == 0)
                 continue;
 
@@ -148,30 +147,35 @@ public sealed class RenPyStoryParser : IRenPyStoryParser
                && !labelName.StartsWith("_", StringComparison.Ordinal);
     }
 
-    private static IReadOnlyList<ParsedTextFragment> ParseFragments(IReadOnlyList<string> bodyLines, int sourceLineStart)
+    private static IReadOnlyList<ParsedTextFragment> ParseFragments(string body, int sourceLineStart)
     {
         var fragments = new List<ParsedTextFragment>();
-        for (var i = 0; i < bodyLines.Count; i++)
+        var sourceLine = sourceLineStart;
+        for (var offset = 0; offset < body.Length;)
         {
-            var line = bodyLines[i];
-            var trimmed = line.Trim();
-            if (string.IsNullOrWhiteSpace(trimmed) || trimmed.StartsWith('#'))
-                continue;
-
-            var sayMatch = SayRegex.Match(line);
+            var sayMatch = RenPySayStatement.Match(body, offset);
             if (!sayMatch.Success)
+            {
+                var newline = body.IndexOf('\n', offset);
+                if (newline < 0) break;
+                offset = newline + 1;
+                sourceLine++;
                 continue;
+            }
 
+            var firstLine = sourceLine;
+            sourceLine += body.AsSpan(offset, sayMatch.Length).Count('\n');
+            offset += sayMatch.Length;
             var speaker = sayMatch.Groups["speaker"].Success ? sayMatch.Groups["speaker"].Value : null;
             if (!IsValidSpeakerCode(speaker))
                 continue;
 
-            var text = Regex.Unescape(sayMatch.Groups["text"].Value);
+            var text = RenPySayStatement.Decode(sayMatch);
             var tagsAndText = ParseWords(text);
             var plainText = string.Concat(tagsAndText.Select(x => x.LeadingTrivia + x.PlainText + x.TrailingTrivia));
             fragments.Add(new ParsedTextFragment(
                 fragments.Count,
-                sourceLineStart + i,
+                firstLine,
                 "say",
                 speaker,
                 text,

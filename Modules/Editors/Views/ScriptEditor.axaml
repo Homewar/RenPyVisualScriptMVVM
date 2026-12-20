@@ -93,9 +93,6 @@
                     <Button Classes="icon" Command="{Binding SaveCmd}" ToolTip.Tip="Save project">
                         <PathIcon Width="14" Height="14" Data="{DynamicResource WorkbenchSaveIcon}"/>
                     </Button>
-                    <Button Classes="icon" Command="{Binding RunProjectCmd}" ToolTip.Tip="{Binding RunButtonText}" Foreground="{DynamicResource WorkbenchSuccess}">
-                        <PathIcon Width="14" Height="14" Data="{DynamicResource WorkbenchRunIcon}"/>
-                    </Button>
                 </StackPanel>
             </views:CustomTitleBar.RightContent>
         </views:CustomTitleBar>
@@ -133,6 +130,9 @@
                     </Button>
                     <Button Classes="icon" Width="34" Click="ShowStoryPane_OnClick" ToolTip.Tip="Open Story Text">
                         <PathIcon Width="16" Height="16" Data="{DynamicResource WorkbenchStoryIcon}"/>
+                    </Button>
+                    <Button x:Name="RunProjectButton" Classes="icon" Width="34" AutomationProperties.Name="Запустить проект" Command="{Binding RunProjectCmd}" ToolTip.Tip="{Binding RunButtonText}" Foreground="{DynamicResource WorkbenchSuccess}">
+                        <PathIcon Width="16" Height="16" Data="{DynamicResource WorkbenchRunIcon}"/>
                     </Button>
                 </StackPanel>
             </Border>
@@ -217,6 +217,7 @@
                                                 <Grid.ContextMenu><ContextMenu>
                                                     <MenuItem Header="Go to declaration" Click="ExplorerOpen_OnClick"/>
                                                     <MenuItem Header="Edit character" Click="EditCharacter_OnClick"/>
+                                                    <Separator/>
                                                     <MenuItem Header="Copy identifier" Click="ExplorerCopy_OnClick"/>
                                                 </ContextMenu></Grid.ContextMenu>
                                                 <Ellipse Width="8" Height="8" Fill="{Binding Color, Converter={StaticResource StrToBrush}}"/>
@@ -248,6 +249,7 @@
                                                                 <MenuItem Header="Go to label" Click="ExplorerOpen_OnClick"/>
                                                                 <MenuItem Header="Find incoming and outgoing links" Click="ExplorerFindLinks_OnClick"/>
                                                                 <MenuItem Header="Focus on graph" Click="ExplorerFocusLabel_OnClick"/>
+                                                                <Separator/>
                                                                 <MenuItem Header="Copy name" Click="ExplorerCopy_OnClick"/>
                                                                 <Separator/>
                                                                 <MenuItem Header="Rename label" Click="ExplorerRenameLabel_OnClick" IsEnabled="{Binding !IsStart}"/>
@@ -336,10 +338,12 @@
                                                     <MenuItem Header="New File" Click="CreateFile_OnClick"/>
                                                     <MenuItem Header="New Folder" Click="CreateFolder_OnClick"/>
                                                     <MenuItem Header="Open" Click="ExplorerOpen_OnClick"/>
+                                                    <Separator/>
                                                     <MenuItem Header="Copy" Click="ExplorerStageCopy_OnClick"/>
                                                     <MenuItem Header="Cut" Click="ExplorerStageCut_OnClick"/>
                                                     <MenuItem Header="Paste" Click="ExplorerPaste_OnClick"/>
                                                     <MenuItem Header="Duplicate file" Click="ExplorerDuplicate_OnClick"/>
+                                                    <Separator/>
                                                     <MenuItem Header="Copy relative path" Click="ExplorerCopy_OnClick"/>
                                                     <MenuItem Header="Copy absolute path" Click="ExplorerCopyAbsolute_OnClick"/>
                                                     <MenuItem Header="Show in file manager" Click="ExplorerReveal_OnClick"/>
@@ -383,7 +387,9 @@
                             <ListBox.ItemTemplate><DataTemplate x:DataType="models:ResourceFileItem">
                                 <Border DoubleTapped="ExplorerPreview_OnDoubleTapped" ToolTip.Tip="{Binding RelativePath}" Background="Transparent">
                                     <Border.ContextMenu><ContextMenu><MenuItem Header="Open preview" Click="ExplorerOpen_OnClick"/>
+                                    <Separator/>
                                     <MenuItem Header="Copy relative path" Click="ExplorerCopy_OnClick"/>
+                                    <Separator/>
                                     <MenuItem Header="Show in Files" Click="ExplorerShowInFiles_OnClick"/>
                                     <MenuItem Header="Show in file manager" Click="ExplorerReveal_OnClick"/></ContextMenu></Border.ContextMenu>
                                     <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="7">
@@ -411,7 +417,9 @@
                                         <Border Classes="assetCard" Classes.selected="{Binding IsSelected}" PointerPressed="ExplorerAsset_OnPointerPressed" Margin="2" Padding="5" CornerRadius="5"
                                                 ToolTip.Tip="{Binding RelativePath}" DoubleTapped="ExplorerPreview_OnDoubleTapped">
                                             <Border.ContextMenu><ContextMenu><MenuItem Header="Open preview" Click="ExplorerOpen_OnClick"/>
+                                    <Separator/>
                                     <MenuItem Header="Copy relative path" Click="ExplorerCopy_OnClick"/>
+                                    <Separator/>
                                     <MenuItem Header="Show in Files" Click="ExplorerShowInFiles_OnClick"/>
                                     <MenuItem Header="Show in file manager" Click="ExplorerReveal_OnClick"/></ContextMenu></Border.ContextMenu>
                                             <StackPanel Spacing="4">
@@ -490,7 +498,7 @@
                                             <TextBlock Text="{Binding DisplayPath}" TextTrimming="CharacterEllipsis"
                                                        Foreground="{DynamicResource WorkbenchMuted}" FontSize="11" ToolTip.Tip="{Binding FilePath}"/>
                                         </Border>
-                                        <local:AvaloniaEdit FilePath="{Binding FilePath}"
+                                        <local:AvaloniaEdit StoryLineRequested="OpenStoryLine_OnRequested" FilePath="{Binding FilePath}"
                                                         ScriptText="{Binding ScriptText, Mode=TwoWay}"
                                                         TargetLine="{Binding TargetLine}"
                                                         Background="{DynamicResource WorkbenchBackground}"

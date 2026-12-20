@@ -117,3 +117,6 @@ The list below is generated from `obj/project.assets.json` for the current proje
 | TextMateSharp | 1.0.70 | MIT | [license/TextMateSharp_1.0.70.txt](license/TextMateSharp_1.0.70.txt) |
 | TextMateSharp.Grammars | 1.0.70 | MIT | [license/TextMateSharp.Grammars_1.0.70.txt](license/TextMateSharp.Grammars_1.0.70.txt) |
 | Tmds.DBus.Protocol | 0.21.2 | MIT | [license/Tmds.DBus.Protocol_0.21.2.txt](license/Tmds.DBus.Protocol_0.21.2.txt) |
+| WeCantSpell.Hunspell | 7.0.1 | MPL 1.1 / GPL 2.0 / LGPL 2.1 | [license/WeCantSpell.Hunspell_7.0.1.txt](license/WeCantSpell.Hunspell_7.0.1.txt) |
+
+The bundled [Russian spelling dictionary](https://github.com/LibreOffice/dictionaries/tree/master/ru_RU) is distributed unchanged. See [copyright and license](Dictionaries/ru_RU/README_ru_RU.txt).

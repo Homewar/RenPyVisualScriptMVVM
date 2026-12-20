@@ -15,6 +15,44 @@
              Background="{DynamicResource WorkbenchPanel}">
 
     <UserControl.Styles>
+        <Style Selector="Button, ToggleButton, ComboBox">
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+        </Style>
+        <Style Selector="Border.storyTools Button, Border.storyTools ToggleButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="MinWidth" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style Selector="Border.storyTools Button:pointerover /template/ ContentPresenter, Border.storyTools ToggleButton:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchHover}"/>
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}"/>
+        </Style>
+        <Style Selector="Border.storyTools ToggleButton:checked /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}"/>
+            <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
+        </Style>
+        <Style Selector="Path.toolGlyph">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Stroke" Value="{DynamicResource WorkbenchText}"/>
+            <Setter Property="StrokeThickness" Value="1.45"/>
+            <Setter Property="StrokeLineCap" Value="Round"/>
+            <Setter Property="StrokeJoin" Value="Round"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.toolDivider">
+            <Setter Property="Width" Value="1"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Margin" Value="5,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource WorkbenchBorder}"/>
+        </Style>
 
         <Style Selector="ListBox">
             <Setter Property="Background" Value="Transparent"/>
@@ -52,126 +90,33 @@
                 BorderThickness="0,0,1,0"
                 Padding="8">
 
-            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto"
-                  RowSpacing="8">
-                <Grid Grid.Row="0"
-                      ColumnDefinitions="*,Auto">
-                    <TextBlock Text="Routes"
-                               Foreground="{DynamicResource WorkbenchText}"
-                               FontSize="15"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Center"/>
-
-                    <Border Grid.Column="1"
-                            Background="{DynamicResource WorkbenchSelection}"
-                            CornerRadius="4"
-                            Padding="8,3">
-                        <TextBlock Text="{Binding Routes.Count}"
-                                   Foreground="{DynamicResource WorkbenchAccent}"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"/>
-                    </Border>
-                </Grid>
-
-                <Border Grid.Row="1"
-                        Background="{DynamicResource WorkbenchBackground}"
-                        BorderBrush="{DynamicResource WorkbenchControl}"
-                        BorderThickness="1"
-                        CornerRadius="10"
-                        Padding="6">
-                    <ListBox x:Name="StoryRoutes" ItemsSource="{Binding Routes}"
-                             SelectionChanged="StoryNavigation_OnSelectionChanged"
-                             MaxHeight="190"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="graphModels:StoryRoute">
-                                <Grid ColumnDefinitions="*,Auto"
-                                      ColumnSpacing="8">
-                                    <TextBlock Text="{Binding Name}"
-                                               Foreground="{DynamicResource WorkbenchText}"
-                                               FontSize="14"
-                                               FontWeight="SemiBold"
-                                               VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis"/>
-
-                                    <TextBlock Grid.Column="1"
-                                               Text="{Binding NodeTitles.Count, StringFormat='{}{0} labels'}"
-                                               Foreground="{DynamicResource WorkbenchAccent}"
-                                               FontSize="12"
-                                               VerticalAlignment="Center"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Border>
-
-                <Grid Grid.Row="2"
-                      ColumnDefinitions="*,Auto"
-                      Margin="0,4,0,0">
-                    <TextBlock Text="Labels"
-                               Foreground="{DynamicResource WorkbenchText}"
-                               FontSize="15"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Center"/>
-
-                    <Border Grid.Column="1"
-                            Background="{DynamicResource WorkbenchSelection}"
-                            CornerRadius="4"
-                            Padding="8,3">
-                        <TextBlock Text="{Binding Labels.Count}"
-                                   Foreground="{DynamicResource WorkbenchAccent}"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"/>
-                    </Border>
-                </Grid>
-
-                <Border Grid.Row="3"
-                        Background="{DynamicResource WorkbenchBackground}"
-                        BorderBrush="{DynamicResource WorkbenchControl}"
-                        BorderThickness="1"
-                        CornerRadius="10"
-                        Padding="6">
-                    <ListBox x:Name="StoryLabels" ItemsSource="{Binding Labels}"
-                             SelectionChanged="StoryNavigation_OnSelectionChanged"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="6">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="↻" ToolTip.Tip="Обновить индекс" Command="{Binding RefreshCmd}"/>
+                    <TextBlock Classes="panelTitle" Text="СЦЕНЫ" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBox Grid.Row="1" x:Name="SceneQuery" Watermark="Поиск по сюжету" TextChanged="SceneQueryChanged"/>
+                <ComboBox Grid.Row="2" x:Name="StoryRoutes" HorizontalAlignment="Stretch" ItemsSource="{Binding Routes}"
+                          SelectionChanged="StoryNavigation_OnSelectionChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="graphModels:StoryRoute"><TextBlock Text="{Binding Name}"/></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Grid Grid.Row="3">
+                    <ListBox x:Name="StoryLabels" Tapped="SceneTapped" ItemsSource="{Binding Labels}" SelectionChanged="StoryNavigation_OnSelectionChanged">
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="models:StoryTextLabelItem">
-                                <Grid ColumnDefinitions="*,Auto"
-                                      ColumnSpacing="10">
-                                    <StackPanel Spacing="2">
-                                        <TextBlock Text="{Binding Name}"
-                                                   Foreground="{DynamicResource WorkbenchText}"
-                                                   FontSize="14"
-                                                   FontWeight="SemiBold"
-                                                   TextTrimming="CharacterEllipsis"/>
-
-                                        <TextBlock Text="{Binding FilePath}"
-                                                   Foreground="{DynamicResource WorkbenchMuted}"
-                                                   FontSize="11"
-                                                   TextTrimming="CharacterEllipsis"/>
-                                    </StackPanel>
-
-                                    <StackPanel Grid.Column="1"
-                                                HorizontalAlignment="Right"
-                                                VerticalAlignment="Center"
-                                                Spacing="2">
-                                        <TextBlock Text="{Binding FragmentCount}"
-                                                   Foreground="{DynamicResource WorkbenchAccent}"
-                                                   FontSize="12"
-                                                   FontWeight="SemiBold"
-                                                   HorizontalAlignment="Right"/>
-
-                                        <TextBlock Text="{Binding Line, StringFormat='line {0}'}"
-                                                   Foreground="{DynamicResource WorkbenchMuted}"
-                                                   FontSize="11"
-                                                   HorizontalAlignment="Right"/>
-                                    </StackPanel>
+                                <Grid ColumnDefinitions="*,Auto" ToolTip.Tip="{Binding FilePath}">
+                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding FragmentCount}" Foreground="{DynamicResource WorkbenchMuted}" Margin="6,0,0,0"/>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                </Border>
-                <Expander Grid.Row="4" Classes="explorer" Header="Scene cues">
+                    <ListBox x:Name="SceneResults" IsVisible="False" Tapped="OpenSearchHit"/>
+                    <Button x:Name="SearchAll" IsVisible="False" VerticalAlignment="Top" Content="Искать во всех ветках" Click="SearchAllClick"/>
+                </Grid>
+                <Expander Grid.Row="4" Classes="explorer" Header="События сцены">
                     <ListBox ItemsSource="{Binding SceneCues}" MaxHeight="180" DoubleTapped="StoryCue_OnDoubleTapped">
                         <ListBox.ItemTemplate><DataTemplate x:DataType="preview:StorySceneCue">
                             <TextBlock Text="{Binding Summary}" ToolTip.Tip="{Binding Line, StringFormat='Line {0}'}" TextTrimming="CharacterEllipsis"/>
@@ -189,59 +134,134 @@
                       HorizontalAlignment="Stretch"
                       VerticalAlignment="Stretch"/>
 
-        <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*" Margin="8" RowSpacing="6">
-            <Border Classes="toolbar">
-                <DockPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="5" DockPanel.Dock="Right">
-                        <Button Content="Save" Click="StorySave_OnClick" Classes="primary"/>
-                        <Button Content="Refresh" Command="{Binding RefreshCmd}"/>
+        <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*,Auto" Margin="6" RowSpacing="4">
+            <Border Classes="toolbar storyTools" Padding="4,3">
+                <Grid x:Name="ToolStrip" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto,Auto">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Click="ToggleStoryLabels_OnClick" ToolTip.Tip="Список сцен" AutomationProperties.Name="Список сцен">
+                            <Path Classes="toolGlyph" Data="M1.5 2 H14.5 V14 H1.5 Z M6 2 V14"/>
+                        </Button>
+                        <Button x:Name="NavBack" Click="BackClick" ToolTip.Tip="Назад (Alt+←)" AutomationProperties.Name="Назад" IsEnabled="False">
+                            <Path Classes="toolGlyph" Data="M14 8 H2 M7 3 L2 8 L7 13"/>
+                        </Button>
+                        <Button x:Name="NavForward" Click="ForwardClick" ToolTip.Tip="Вперёд (Alt+→)" AutomationProperties.Name="Вперёд" IsEnabled="False">
+                            <Path Classes="toolGlyph" Data="M2 8 H14 M9 3 L14 8 L9 13"/>
+                        </Button>
                     </StackPanel>
-                    <WrapPanel ItemSpacing="7" VerticalAlignment="Center">
-                        <Button Content="Labels" Click="ToggleStoryLabels_OnClick"
-                                ToolTip.Tip="Show or hide the labels and routes"/>
-                        <TextBlock Text="{Binding SelectedLabel.Name}" Classes="sectionTitle" VerticalAlignment="Center"/>
-                        <ComboBox x:Name="StoryMode" SelectedIndex="0" SelectionChanged="StoryMode_OnChanged" ToolTip.Tip="Editor mode">
-                            <ComboBoxItem Content="Visual + Preview"/>
-                            <ComboBoxItem Content="Preview"/>
-                            <ComboBoxItem Content="Source"/>
-                            <ComboBoxItem Content="Visual + Source + Preview"/>
-                            <ComboBoxItem Content="Visual"/>
-                        </ComboBox>
-                        <ComboBox ItemsSource="{Binding SpeakerCodes}" SelectedItem="{Binding ActiveSpeakerCode, Mode=TwoWay}" MinWidth="105" ToolTip.Tip="Speaker"/>
-                        <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                    <Button Grid.Column="1" x:Name="LocationButton" Click="FindSceneClick" HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch" ClipToBounds="True" ToolTip.Tip="Найти сцену">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5">
+                            <Ellipse x:Name="ChangedDot" IsVisible="False" Width="6" Height="6" Fill="{DynamicResource WorkbenchAccent}"/>
+                            <TextBlock Grid.Column="1" x:Name="LocationText" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Column="2" x:Name="FileLocation" FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Button>
+                    <Border x:Name="FormatToolbar" Grid.Column="2">
+                        <WrapPanel ItemSpacing="1" VerticalAlignment="Center">
+                            <Border Classes="toolDivider"/>
+                            <Button Click="AddDialogueClick" ToolTip.Tip="Новая реплика (Shift+Enter)" Foreground="{DynamicResource WorkbenchAccent}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Path Classes="toolGlyph" Stroke="{DynamicResource WorkbenchAccent}" Data="M2 2 H14 V11 H8 L4 14 V11 H2 Z M8 4 V9 M5.5 6.5 H10.5"/>
+                                    <TextBlock Text="Реплика"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Click="SpeakerClick" ToolTip.Tip="Кто говорит? (Ctrl+Space) · :имя и Tab" AutomationProperties.Name="Кто говорит?">
+                                <Path Classes="toolGlyph" Data="M11 5 A3 3 0 1 1 5 5 A3 3 0 1 1 11 5 M2 14 C2 8.5 14 8.5 14 14"/>
+                            </Button>
+                            <Button Content="Вставить ▾" Click="StoryInsert_OnClick" ToolTip.Tip="Вставить переменную, паузу или ссылку"/>
+                            <Border Classes="toolDivider"/>
+                            <Button x:Name="StoryFont" Width="116" Click="FontClick" HorizontalContentAlignment="Stretch"
+                                    AutomationProperties.Name="Выбор шрифта" ToolTip.Tip="Шрифт (Ctrl+Shift+F)">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                                    <TextBlock x:Name="CurrentFont" Text="Шрифт" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="▾" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                </Grid>
+                            </Button>
+                            <ToggleButton x:Name="BoldButton" Tag="b" Content="B" FontWeight="Bold" Click="StoryFormat_OnClick" ToolTip.Tip="Жирный · Ctrl+B"/>
+                            <ToggleButton x:Name="ItalicButton" Tag="i" Content="I" FontStyle="Italic" Click="StoryFormat_OnClick" ToolTip.Tip="Курсив · Ctrl+I"/>
+                            <ToggleButton x:Name="UnderlineButton" Tag="u" Click="StoryFormat_OnClick" ToolTip.Tip="Подчёркнутый · Ctrl+U">
+                                <TextBlock Text="U" TextDecorations="Underline"/>
+                            </ToggleButton>
+                            <Button x:Name="SpellingNext" Width="62" Click="NextSpellingClick"
+                                    ToolTip.Tip="Следующая опечатка (F7) · Исправления по правому клику или Ctrl+точка" AutomationProperties.Name="Проверка орфографии">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <Path Classes="toolGlyph" Data="M1 11 L5 2 L9 11 M2.5 8 H7.5 M8 12 L10.5 14.5 L15 9"/>
+                                    <TextBlock x:Name="SpellingCount" Text="0" FontSize="12" Foreground="{DynamicResource WorkbenchMuted}"/>
+                                </StackPanel>
+                            </Button>
+                            <ToggleButton x:Name="MoreButton" Content="•••" ToolTip.Tip="Шрифт, цвет и другие настройки" AutomationProperties.Name="Дополнительные инструменты"/>
+                        </WrapPanel>
+                    </Border>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal">
+                        <Border Classes="toolDivider"/>
+                        <Button Click="OpenGraphClick" ToolTip.Tip="Показать в графе" AutomationProperties.Name="Граф">
+                            <Path Classes="toolGlyph" Data="M1 1 H6 V6 H1 Z M10 10 H15 V15 H10 Z M3.5 6 V12.5 H10 M6 3.5 H12.5 V10"/>
+                        </Button>
+                        <Button Click="StoryOpenScript_OnClick" ToolTip.Tip="Открыть код реплики" AutomationProperties.Name="Код">
+                            <Path Classes="toolGlyph" Data="M5 4 L1 8 L5 12 M11 4 L15 8 L11 12 M9.5 2 L6.5 14"/>
+                        </Button>
+                        <Button Click="StorySave_OnClick" ToolTip.Tip="Сохранить (Ctrl+S)" AutomationProperties.Name="Сохранить">
+                            <Path Classes="toolGlyph" Stroke="{DynamicResource WorkbenchAccent}" Data="M2 1.5 H11 L14 4.5 V14.5 H2 Z M5 1.5 V6 H10 V1.5 M5 14.5 V9 H11 V14.5"/>
+                        </Button>
+                        <Button Click="CommandsClick" ToolTip.Tip="Команды (Ctrl+Shift+P)" AutomationProperties.Name="Команды">
+                            <Path Classes="toolGlyph" Data="M11 6.5 A4.75 4.75 0 1 1 1.5 6.5 A4.75 4.75 0 1 1 11 6.5 M10 10 L14.5 14.5"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Border Grid.Row="1" Classes="toolbar storyTools" IsVisible="{Binding #MoreButton.IsChecked}">
+                    <WrapPanel ItemSpacing="4" LineSpacing="3">
+                    <ToggleButton x:Name="SpellingEnabled" Content="Орфография · RU" IsChecked="True" Click="SpellingToggleClick"/>
+                    <ToggleButton x:Name="StrikeButton" Tag="s" Content="S" Click="StoryFormat_OnClick" ToolTip.Tip="Зачёркнутый"/>
+                    <ComboBox x:Name="StoryStyle" Width="118" PlaceholderText="Стиль" ItemsSource="{Binding ProjectStyles}" SelectionChanged="StoryStyle_OnChanged" ToolTip.Tip="Стиль Ren'Py"/>
+                    <NumericUpDown x:Name="StoryFontSize" Width="85" Minimum="6" Maximum="150" Watermark="Размер" Increment="1" ValueChanged="StoryFontSize_OnChanged"/>
+                    <Button Content="Импорт шрифта" Click="StoryImportFont_OnClick" ToolTip.Tip="Скопировать шрифт в game/fonts"/>
+                    <Button Content="Цвет" Click="StoryColor_OnClick" ToolTip.Tip="Цвет текста"/>
+                    <Button Content="Сброс" Tag="*" Click="StoryFormat_OnClick" ToolTip.Tip="Сбросить форматирование"/>
                     </WrapPanel>
-                </DockPanel>
             </Border>
-            <Border Grid.Row="1" Classes="toolbar" x:Name="FormatToolbar">
-                <WrapPanel ItemSpacing="4" LineSpacing="4">
-                    <ToggleButton x:Name="BoldButton" Tag="b" Content="B" FontWeight="Bold" Click="StoryFormat_OnClick" ToolTip.Tip="Bold ? Ctrl+B"/>
-                    <ToggleButton x:Name="ItalicButton" Tag="i" Content="I" FontStyle="Italic" Click="StoryFormat_OnClick" ToolTip.Tip="Italic ? Ctrl+I"/>
-                    <ToggleButton x:Name="UnderlineButton" Tag="u" Content="U" Click="StoryFormat_OnClick" ToolTip.Tip="Underline ? Ctrl+U"/>
-                    <ToggleButton x:Name="StrikeButton" Tag="s" Content="S" Click="StoryFormat_OnClick" ToolTip.Tip="Strikethrough"/>
-                    <ComboBox x:Name="StoryFont" Width="155" PlaceholderText="Project font" ItemsSource="{Binding ProjectFonts}" SelectionChanged="StoryFont_OnChanged" ToolTip.Tip="Choose a font from the game folder"/>
-                    <ComboBox x:Name="StoryStyle" Width="118" PlaceholderText="Text style" ItemsSource="{Binding ProjectStyles}" SelectionChanged="StoryStyle_OnChanged" ToolTip.Tip="Apply a declared Ren'Py style"/>
-                    <NumericUpDown x:Name="StoryFontSize" Width="85" Minimum="6" Maximum="150" Watermark="Size" Increment="1" ValueChanged="StoryFontSize_OnChanged"/>
-                    <Button Content="Import font" Click="StoryImportFont_OnClick" ToolTip.Tip="Copy a font you have permission to use into game/fonts"/>
-                    <Button Content="Color" Click="StoryColor_OnClick" ToolTip.Tip="Text color"/>
-                    <Button Content="Clear" Tag="*" Click="StoryFormat_OnClick" ToolTip.Tip="Return to inherited formatting"/>
-                    <Button Content="Insert" Click="StoryInsert_OnClick" ToolTip.Tip="Insert a dialogue or special element"/>
+            <DockPanel Grid.Row="3" LastChildFill="True">
+                <WrapPanel DockPanel.Dock="Right" ItemSpacing="3">
+                    <Button x:Name="ResolveConflict" Content="К изменениям" IsVisible="False" Click="StoryOpenScript_OnClick"/>
+                    <ToggleButton x:Name="MarkupMode" Content="&lt;/&gt; Разметка" Click="MarkupModeClick"
+                                  ToolTip.Tip="Переключить основной редактор между текстом и разметкой сцены · Ctrl+Shift+M"/>
+                    <ToggleButton x:Name="SourceToggle" Content="Панель реплики" Click="PanelClick"/>
+                    <ToggleButton x:Name="PreviewToggle" Content="Просмотр" IsChecked="True" Click="PanelClick"/>
+                    <ToggleButton x:Name="FocusToggle" Content="Фокус" Click="PanelClick"/>
                 </WrapPanel>
-            </Border>
-            <Grid Grid.Row="2" RowDefinitions="*,6,0.55*" x:Name="DocumentArea">
+                <TextBlock DockPanel.Dock="Left" x:Name="DialogueNumber" Margin="4,0,10,0" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}"/>
+            </DockPanel>
+            <Grid Grid.Row="2" RowDefinitions="*,6,0.55*" ColumnDefinitions="*,0,0" x:Name="DocumentArea">
                 <Grid x:Name="EditingArea" RowDefinitions="*,0">
+                    <Grid ColumnDefinitions="*,Auto" Background="{DynamicResource WorkbenchBackground}">
                     <ae:TextEditor x:Name="StoryTextEditor" IsReadOnly="{Binding IsSavingScene}" ShowLineNumbers="False" WordWrap="True" Padding="10"
                                    Background="{DynamicResource WorkbenchBackground}" Foreground="{DynamicResource WorkbenchText}" FontSize="17"/>
-                    <Border Grid.Row="1" x:Name="StorySourcePanel" IsVisible="False" Classes="toolbar" Padding="8">
+                    <Grid x:Name="MarkupHost" IsVisible="False" RowDefinitions="Auto,*">
+                        <DockPanel Margin="8,3">
+                            <Button DockPanel.Dock="Right" Content="Сбросить" Click="ResetMarkupClick" x:Name="ResetMarkup"/>
+                            <Button DockPanel.Dock="Right" Content="Применить" Click="ApplyMarkupClick" x:Name="ApplyMarkup"/>
+                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource WorkbenchMuted}"
+                                       Text="Разметка сцены · одна строка на реплику · Enter вставляет \n"/>
+                        </DockPanel>
+                        <ae:TextEditor Grid.Row="1" x:Name="MarkupEditor" IsReadOnly="{Binding IsSavingScene}"
+                                       Background="{DynamicResource WorkbenchBackground}" Foreground="{DynamicResource WorkbenchText}"
+                                       FontFamily="Consolas, monospace" FontSize="16" ShowLineNumbers="True" WordWrap="True" Padding="10"/>
+                    </Grid>
+                    <Border x:Name="LineNumbers" Grid.Column="1" Background="Transparent" Width="48" ClipToBounds="True"
+                            Cursor="Hand" ToolTip.Tip="Открыть строку в коде" IsVisible="{Binding #StoryTextEditor.IsVisible}"/>
+                    </Grid>
+                    <Border Grid.Row="1" x:Name="StorySourcePanel" ClipToBounds="True" IsVisible="False" Classes="toolbar" Padding="8">
                         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="5">
-                            <DockPanel>
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="5">
-                                    <Button Content="Open script" Click="StoryOpenScript_OnClick"/>
-                                    <Button x:Name="ApplyStorySource" Content="Apply" Classes="primary" Click="StoryApplySource_OnClick"/>
-                                    <Button Content="Discard draft" Click="StoryDiscardSource_OnClick"/>
-                                </StackPanel>
-                                <TextBlock Classes="panelTitle" Text="ACTIVE DIALOGUE MARKUP" VerticalAlignment="Center"/>
-                            </DockPanel>
-                            <ae:TextEditor Grid.Row="1" x:Name="SourceContextEditor" IsReadOnly="{Binding IsSavingScene}" MinHeight="88" WordWrap="True" Padding="5"
+                            <WrapPanel ItemSpacing="4">
+                                <TextBlock x:Name="SourceTitle" Classes="panelTitle" VerticalAlignment="Center"/>
+                                <Button Content="К реплике" Click="ReturnToDraft"/>
+                                <Button x:Name="ApplyStorySource" Content="Применить" Classes="primary" Click="StoryApplySource_OnClick"/>
+                                <Button Content="Копировать" Click="CopyDraftClick"/>
+                                <Button Content="Сбросить" Click="StoryDiscardSource_OnClick"/>
+                                <Button Content="⛶" Tag="source" Click="ExpandClick" ToolTip.Tip="Развернуть или свернуть"/>
+                            </WrapPanel>
+                            <ae:TextEditor Grid.Row="1" x:Name="SourceContextEditor" IsReadOnly="{Binding IsSavingScene}" WordWrap="True" Padding="5"
                                           FontFamily="{DynamicResource WorkbenchCodeFont}" Background="{DynamicResource WorkbenchBackground}"
                                           Foreground="{DynamicResource WorkbenchText}"/>
                             <TextBlock Grid.Row="2" x:Name="SourceDraftNotice" Foreground="{DynamicResource WorkbenchWarning}" TextWrapping="Wrap"/>
@@ -251,19 +271,24 @@
                 <GridSplitter Grid.Row="1" x:Name="PreviewSplitter" Height="6" HorizontalAlignment="Stretch"
                               ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
                               Background="{DynamicResource WorkbenchBorder}"/>
-                <Border Grid.Row="2" x:Name="StoryPreviewPanel" SizeChanged="PreviewPanel_OnSizeChanged" Classes="toolbar" Padding="8">
+                <Border Grid.Row="2" x:Name="StoryPreviewPanel" ClipToBounds="True" SizeChanged="PreviewPanel_OnSizeChanged" Classes="toolbar" Padding="8">
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="5">
                         <WrapPanel ItemSpacing="5">
-                            <TextBlock Text="PREVIEW" Classes="panelTitle" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <ComboBox x:Name="PreviewMode" SelectedIndex="1" SelectionChanged="PreviewMode_OnChanged">
-                                <ComboBoxItem Content="Text"/><ComboBoxItem Content="Dialogue"/><ComboBoxItem Content="Scene"/><ComboBoxItem Content="NVL"/><ComboBoxItem Content="Choices"/>
+                            <TextBlock Text="ПРОСМОТР" Classes="panelTitle" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox x:Name="PreviewMode" SelectedIndex="5" SelectionChanged="PreviewMode_OnChanged" ToolTip.Tip="Авто показывает сцену, если найден задник">
+                                <ComboBoxItem Content="Текст"/><ComboBoxItem Content="Диалог"/><ComboBoxItem Content="Сцена"/><ComboBoxItem Content="NVL"/><ComboBoxItem Content="Выбор"/>
+                                <ComboBoxItem Content="Авто"/>
                             </ComboBox>
-                            <Button Content="Play" Click="PreviewPlay_OnClick"/>
-                            <Button Content="Stop" Click="PreviewStop_OnClick"/>
-                            <Button Content="Reveal" Click="PreviewReveal_OnClick"/>
-                            <Slider Width="64" Minimum="0.3" Maximum="1" Value="1" ValueChanged="PreviewZoom_OnChanged" ToolTip.Tip="Preview zoom"/>
-                            <Button Content="Test variable" Click="PreviewVariable_OnClick"/>
-                            <Button Content="Continue" x:Name="PreviewContinue" IsVisible="False" Click="PreviewContinue_OnClick"/>
+                            <Button x:Name="PlayButton" Content="▶ Пуск" Click="PreviewPlay_OnClick"/>
+                            <Button Content="⛶" Tag="preview" Click="ExpandClick" ToolTip.Tip="Развернуть или свернуть"/>
+                            <Button Content="Показать целиком" Click="PreviewReveal_OnClick"/>
+                            <ToggleButton x:Name="PreviewOptions" Content="Настройки"/>
+                            <WrapPanel IsVisible="{Binding #PreviewOptions.IsChecked}">
+                            <ToggleButton x:Name="SideToggle" Content="Справа" Click="SideClick" ToolTip.Tip="На узком экране просмотр откроется снизу"/>
+                            <Slider Width="64" Minimum="0.3" Maximum="1" Value="1" ValueChanged="PreviewZoom_OnChanged" ToolTip.Tip="Масштаб"/>
+                            <Button Content="Тестовая переменная" Click="PreviewVariable_OnClick"/>
+                            </WrapPanel>
+                            <Button Content="Продолжить" x:Name="PreviewContinue" IsVisible="False" Click="PreviewContinue_OnClick"/>
                         </WrapPanel>
                         <Viewbox Grid.Row="1" x:Name="PreviewViewport" Stretch="Uniform" Margin="0,3">
                             <Canvas x:Name="PreviewStage" Background="{DynamicResource WorkbenchBackground}" ClipToBounds="True">
@@ -279,5 +304,15 @@
                 </Border>
             </Grid>
         </Grid>
+        <Border Grid.ColumnSpan="3" x:Name="Picker" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top"
+                Width="300" Padding="8" CornerRadius="6" Background="{DynamicResource WorkbenchPanel}"
+                BorderThickness="1" BorderBrush="{DynamicResource WorkbenchAccent}">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="PickerTitle" Classes="panelTitle"/>
+                <TextBox x:Name="PickerQuery" TextChanged="PickerChanged"/>
+                <ListBox x:Name="PickerItems" MaxHeight="144" Tapped="PickerTapped"/>
+                <TextBlock Text="↑ ↓   Выбор     Tab   Принять     Esc   Отмена" FontSize="11"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>

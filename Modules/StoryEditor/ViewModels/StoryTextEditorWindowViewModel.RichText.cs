@@ -78,12 +78,12 @@ public sealed partial class StoryTextEditorWindowViewModel
         var range = RichRangeAt(start, length);
         if (IsSavingScene || range?.Rich is not { } rich || (rich.HasSpecial(start - range.Start, length) || rich.HasOpaqueScope(start - range.Start, length)))
         {
-            StatusText = "Edit within one dialogue. Special elements can be edited in Source.";
+            StatusText = "Редактируйте одну реплику. Для специальных элементов откройте разметку.";
             OnPropertyChanged(nameof(FullPlainText));
             return;
         }
         // Physical newlines split dialogue statements only through the explicit split action.
-        var normalized = inserted.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
+        var normalized = inserted.ReplaceLineEndings("\n");
         RememberRichEdit();
         var style = _typingOffset == start ? _typingStyle : null;
         UpdateRichRange(range, rich.Replace(start - range.Start, length, normalized, style));
@@ -94,11 +94,34 @@ public sealed partial class StoryTextEditorWindowViewModel
         }
     }
 
+    private IEnumerable<(FragmentTextRange Range, int Offset, int Length)> SelectedParts(int start, int length)
+    {
+        foreach (var range in Dialogues(start, length))
+        {
+            var from = Math.Max(start, range.Start);
+            var to = Math.Min(start + length, range.Start + range.Length);
+            if (from < to) yield return (range, from - range.Start, to - from);
+        }
+    }
+
     public IReadOnlyList<StoryTextTag> FormattingAt(int start, int length)
     {
         if (_typingOffset == start && length == 0 && _typingStyle is not null)
             return _typingStyle;
         var range = RichRangeAt(start, length);
+        if (range == null && length > 0)
+        {
+            StoryTextTag? font = null;
+            foreach (var part in SelectedParts(start, length))
+            {
+                if (part.Range.Rich is not { } text) return [];
+                font ??= text.TagsAt(part.Offset).LastOrDefault(t => t.Name == "font");
+                if (font == null) return [];
+                for (var i = part.Offset; i < part.Offset + part.Length; i++)
+                    if (!text.TagsAt(i).Contains(font)) return [];
+            }
+            return font == null ? [] : [font];
+        }
         if (range?.Rich is not { } rich)
             return [];
         var offset = start - range.Start;
@@ -110,9 +133,26 @@ public sealed partial class StoryTextEditorWindowViewModel
     public void ApplyFormatting(int start, int length, string name, string? value = null, bool remove = false)
     {
         var range = RichRangeAt(start, length);
+        if (!IsSavingScene && range == null && name == "font" && length > 0)
+        {
+            var parts = SelectedParts(start, length).ToArray();
+            if (parts.Length == 0) return;
+            if (parts.Any(p => p.Range.Rich == null || p.Range.Rich.HasOpaqueScope(p.Offset, p.Length)))
+            {
+                StatusText = "Проверьте разметку выделенных реплик перед сменой шрифта.";
+                return;
+            }
+            RememberRichEdit();
+            foreach (var part in parts)
+                part.Range.Rich = part.Range.Rich!.Format(part.Offset, part.Length, name, value, remove);
+            AppearanceChanged?.Invoke();
+            UpdateActiveRichRange(_activeRichRange, force: true);
+            OnPropertyChanged(nameof(IsDocumentModified));
+            return;
+        }
         if (IsSavingScene || range?.Rich is not { } rich)
         {
-            StatusText = "Place the caret or select text within one dialogue.";
+            StatusText = "Поставьте курсор или выделите текст в одной реплике.";
             return;
         }
         if (length == 0)
@@ -128,7 +168,7 @@ public sealed partial class StoryTextEditorWindowViewModel
 
         if (rich.HasOpaqueScope(start - range.Start, length))
         {
-            StatusText = "Use Source to change formatting inside a custom tag.";
+            StatusText = "Для изменения пользовательского тега откройте разметку.";
             return;
         }
         RememberRichEdit();
@@ -171,6 +211,54 @@ public sealed partial class StoryTextEditorWindowViewModel
         return true;
     }
 
+    internal string[] SceneMarkup() => _fragmentRanges.Select(r =>
+        (r.Rich?.ToRenPy() ?? r.FallbackMarkup).Replace("\\", "\\\\").ReplaceLineEndings("\\n")).ToArray();
+
+    internal int DialogueOffset(int line) => line > 0 && line <= _fragmentRanges.Count
+        ? _fragmentRanges[line - 1].Start : -1;
+
+    internal static RichStoryText ParseSceneLine(string line) =>
+        RichStoryText.Parse(System.Text.RegularExpressions.Regex.Replace(line, @"\\([\\n])",
+            match => match.Value == @"\n" ? "\n" : "\\"));
+
+    internal bool ApplySceneMarkup(string[] baseline, string document, out int errorLine)
+    {
+        errorLine = 0;
+        if (IsSavingScene || !baseline.SequenceEqual(SceneMarkup()))
+        {
+            StatusText = "Сцена изменилась. Скопируйте изменения перед сбросом черновика.";
+            return false;
+        }
+        var lines = document.ReplaceLineEndings("\n").Split('\n');
+        if (lines.Length != baseline.Length)
+        {
+            StatusText = @"Одна строка на реплику. Для переноса внутри реплики используйте \n.";
+            return false;
+        }
+        var changes = new List<(int Index, RichStoryText Text)>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (lines[i] == baseline[i]) continue;
+            try { changes.Add((i, ParseSceneLine(lines[i]))); }
+            catch (FormatException error)
+            {
+                errorLine = i + 1;
+                StatusText = $"Реплика {errorLine} · {error.Message}";
+                return false;
+            }
+        }
+        if (changes.Count > 0)
+        {
+            RememberRichEdit();
+            foreach (var (index, text) in changes) _fragmentRanges[index].Rich = text;
+            CaptureEditedFragmentTexts();
+            BuildDocument();
+            OnPropertyChanged(nameof(IsDocumentModified));
+            StatusText = "Разметка сцены применена";
+        }
+        return true;
+    }
+
     public bool ApplyActiveMarkup(string markup)
     {
         if (IsSavingScene || _activeRichRange is not { } range)
@@ -180,7 +268,7 @@ public sealed partial class StoryTextEditorWindowViewModel
             var parsed = RichStoryText.Parse(markup);
             RememberRichEdit();
             UpdateRichRange(range, parsed);
-            StatusText = "Dialogue updated";
+            StatusText = "Реплика обновлена";
             return true;
         }
         catch (FormatException error)
@@ -200,10 +288,9 @@ public sealed partial class StoryTextEditorWindowViewModel
         range.Length = rich.Text.Length;
         foreach (var following in _fragmentRanges.Where(item => item != range && item.Start >= oldEnd))
             following.Start += delta;
-        foreach (var following in _protectedRanges.Where(item => item.Start >= oldEnd))
-            following.Start += delta;
         _lastFullPlainText = text;
-        SetProperty(ref _fullPlainText, text, nameof(FullPlainText));
+        if (!SetProperty(ref _fullPlainText, text, nameof(FullPlainText)))
+            AppearanceChanged?.Invoke();
         UpdateActiveRichRange(range, force: true);
         OnPropertyChanged(nameof(IsDocumentModified));
     }
@@ -253,6 +340,29 @@ public sealed partial class StoryTextEditorWindowViewModel
         _typingOffset = -1;
         _activeRichRange = null;
     }
+
+    internal bool CanUndoRichEdit => !IsSavingScene && _richUndo.Count > 0;
+    internal bool CanRedoRichEdit => !IsSavingScene && _richRedo.Count > 0;
+
+    internal bool CanSplitDialogue(int offset) =>
+        !IsSavingScene && FindEditableRangeAtOffset(offset)?.Rich is { } rich &&
+        !rich.HasOpaqueScope(0, rich.Text.Length);
+
+    internal bool CanFormatSelection(int start, int length)
+    {
+        if (IsSavingScene || length <= 0) return false;
+        var found = false;
+        foreach (var part in SelectedParts(start, length))
+        {
+            if (part.Range.Rich is not { } rich || rich.HasOpaqueScope(part.Offset, part.Length)) return false;
+            if (rich.HasOrdinaryText(part.Offset, part.Length)) found = true;
+        }
+        return found;
+    }
+
+    internal bool CanReplaceText(int start, int length) =>
+        !IsSavingScene && RichRangeAt(start, length) is { Rich: { } rich } range &&
+        !rich.HasSpecial(start - range.Start, length) && !rich.HasOpaqueScope(start - range.Start, length);
 
     public void UndoRichEdit(bool redo)
     {

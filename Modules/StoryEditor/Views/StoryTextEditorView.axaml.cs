@@ -13,17 +13,19 @@ using RenPyVisualScriptMVVM.Modules.StoryEditor.Models;
 using RenPyVisualScriptMVVM.Modules.StoryEditor.ViewModels;
 using System;
 using System.ComponentModel;
-using System.Text.RegularExpressions;
+using System.Collections.Generic;
+using Avalonia.Controls.Primitives;
 using System.Threading.Tasks;
 
 namespace RenPyVisualScriptMVVM.Modules.StoryEditor.Views;
 
 public partial class StoryTextEditorView : UserControl
 {
-    private readonly StoryFragmentHeaderColorizer _fragmentHeaderColorizer = new();
+
     private readonly StoryRichColorizer _richColorizer = new();
     private StoryTextEditorWindowViewModel? _vm;
     private bool _isSyncingEditorText;
+    private bool _handlingDocumentChange;
     private bool _isEditorSyncPending;
     private bool _viewModelSubscribed;
     private bool _isConfirmingSceneChange;
@@ -45,9 +47,15 @@ public partial class StoryTextEditorView : UserControl
             if (args.NewSize.Width <= 0 || _compactStoryLayout == (args.NewSize.Width < 680))
                 return;
             _compactStoryLayout = args.NewSize.Width < 680;
-            SetStoryLabelsVisible(!_compactStoryLayout);
+            SetStoryLabelsVisible(!_compactStoryLayout && FocusToggle.IsChecked != true);
         };
-        StoryTextEditor.TextArea.TextView.LineTransformers.Add(_fragmentHeaderColorizer);
+        DocumentArea.SizeChanged += (_, _) =>
+        {
+            if (_side != UseSide) UpdateStoryMode();
+        };
+        InstallStoryTools();
+        InstallMarkupEditor();
+        InstallSpelling();
         StoryTextEditor.TextArea.TextView.LineTransformers.Add(_richColorizer);
         global::AvaloniaEdit.Search.SearchPanel.Install(StoryTextEditor);
         StoryTextEditor.Document.Changed += OnVisualDocumentChanged;
@@ -58,11 +66,14 @@ public partial class StoryTextEditorView : UserControl
             {
                 if (_vm is not null)
                     _vm.HasPendingSourceDraft = HasSourceDraft();
-                SourceDraftNotice.Text = HasSourceDraft() ? "Apply the markup to use this draft." : "";
+                SourceDraftNotice.Text = HasSourceDraft() ? "Черновик · Ctrl+S применит разметку и сохранит сцену." : "";
+                RefreshLocation();
             }
         };
         DetachedFromVisualTree += (_, _) =>
         {
+            CancelSpelling();
+            _search?.Cancel();
             UnsubscribeFromViewModel();
             ReleaseStoryPreview();
         };
@@ -77,6 +88,7 @@ public partial class StoryTextEditorView : UserControl
             SyncEditorsFromViewModel();
             if (_vm is { } vm)
                 await vm.InitializeAsync();
+            QueueSpelling();
             ScheduleRichPreview();
         };
         StoryTextEditor.TextArea.AddHandler(KeyDownEvent, OnStoryTextEditorKeyDown, RoutingStrategies.Tunnel);
@@ -109,6 +121,8 @@ public partial class StoryTextEditorView : UserControl
     {
         if (_vm is null || _viewModelSubscribed)
             return;
+        _vm.SceneLoaded += OnSceneLoaded;
+        _vm.AppearanceChanged += RefreshDialogueAppearance;
         _vm.PropertyChanged += OnViewModelPropertyChanged;
         _viewModelSubscribed = true;
     }
@@ -116,7 +130,11 @@ public partial class StoryTextEditorView : UserControl
     private void UnsubscribeFromViewModel()
     {
         if (_vm is not null && _viewModelSubscribed)
+        {
+            _vm.SceneLoaded -= OnSceneLoaded;
+            _vm.AppearanceChanged -= RefreshDialogueAppearance;
             _vm.PropertyChanged -= OnViewModelPropertyChanged;
+        }
         _viewModelSubscribed = false;
     }
 
@@ -126,6 +144,10 @@ public partial class StoryTextEditorView : UserControl
         if (_vm is not null)
             ReleaseStoryPreview();
 
+        ClearNavigation();
+        CancelSpelling();
+        MarkupMode.IsChecked = false;
+        UpdateStoryMode();
         _vm = DataContext as StoryTextEditorWindowViewModel;
         _sourceBaseline = "";
         _sourceDialogue = null;
@@ -138,6 +160,7 @@ public partial class StoryTextEditorView : UserControl
             _richColorizer.ViewModel = _vm;
             _richColorizer.Fonts.Project = _vm.ProjectPath;
             SyncEditorsFromViewModel();
+            QueueSpelling();
         }
         else
         {
@@ -150,11 +173,21 @@ public partial class StoryTextEditorView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(StoryTextEditorWindowViewModel.IsDocumentModified)
+            or nameof(StoryTextEditorWindowViewModel.SelectedLabel) or nameof(StoryTextEditorWindowViewModel.ActiveSpeakerCode)
+            or nameof(StoryTextEditorWindowViewModel.ActiveMarkup))
+            RefreshLocation();
         if (e.PropertyName is nameof(StoryTextEditorWindowViewModel.SelectedLabel)
             or nameof(StoryTextEditorWindowViewModel.SelectedRoute))
             SyncStoryNavigation();
+        if (e.PropertyName == nameof(StoryTextEditorWindowViewModel.SelectedRoute) && !string.IsNullOrEmpty(SceneQuery.Text))
+            SceneQuery.Clear();
+        if (e.PropertyName == nameof(StoryTextEditorWindowViewModel.StatusText))
+            ResolveConflict.IsVisible = _vm?.CodeConflict == true;
         if (e.PropertyName == nameof(StoryTextEditorWindowViewModel.ProjectPath))
         {
+            CancelSpelling();
+            ClearNavigation();
             _sourceBaseline = "";
             _sourceDialogue = null;
             SetEditorText(SourceContextEditor, "");
@@ -165,7 +198,7 @@ public partial class StoryTextEditorView : UserControl
             or nameof(StoryTextEditorWindowViewModel.ProjectFonts)
             or nameof(StoryTextEditorWindowViewModel.ActiveSpeakerCode))
             ScheduleRichPreview();
-        if (e.PropertyName == nameof(StoryTextEditorWindowViewModel.FullPlainText))
+        if (!_handlingDocumentChange && e.PropertyName == nameof(StoryTextEditorWindowViewModel.FullPlainText))
         {
             _pendingCaretOffset ??= _vm?.ConsumePendingCaretOffset();
             ScheduleEditorsSyncFromViewModel();
@@ -199,7 +232,7 @@ public partial class StoryTextEditorView : UserControl
 
     private void StoryNavigation_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_vm is not { } vm || sender is not ListBox list || e.AddedItems.Count == 0)
+        if (_browsingScenes || _vm is not { } vm || sender is not SelectingItemsControl list || e.AddedItems.Count == 0)
             return;
 
         var selection = e.AddedItems[0];
@@ -209,12 +242,12 @@ public partial class StoryTextEditorView : UserControl
         // Wait until Avalonia has finished updating the selection before restoring or replacing it.
         Dispatcher.UIThread.Post(async () =>
         {
-            if (_vm == vm && ReferenceEquals(list.SelectedItem, selection))
+            if (_vm == vm && ReferenceEquals(list.SelectedItem, selection) && !ReferenceEquals(vm.SelectedLabel, selection))
                 await ChangeStorySceneAsync(vm, selection);
         });
     }
 
-    private async Task ChangeStorySceneAsync(StoryTextEditorWindowViewModel vm, object? selection)
+    private async Task ChangeStorySceneAsync(StoryTextEditorWindowViewModel vm, object? selection, Position? destination = null, Stack<Position>? history = null)
     {
         if (_isConfirmingSceneChange || vm.IsSavingScene)
         {
@@ -233,28 +266,16 @@ public partial class StoryTextEditorView : UserControl
             _isConfirmingSceneChange = true;
             try
             {
-                var dialog = new SaveChangesDialog("Save changes to the current scene before switching?");
+                var dialog = new SaveChangesDialog("Сохранить изменения перед переходом к другой сцене?");
                 var result = await dialog.ShowDialog<SaveChangesDialogResult>(owner);
                 if (_vm != vm || project != vm.ProjectPath || result == SaveChangesDialogResult.Cancel)
                     return;
 
                 discard = result == SaveChangesDialogResult.DontSave;
-                if (vm.HasPendingSourceDraft)
-                {
-                    if (discard)
-                        DiscardSourceDraft();
-                    else
-                        ApplySourceDraft();
-                }
-
-                if (!discard)
-                {
-                    if (vm.HasPendingSourceDraft || !vm.SaveAllCmd.CanExecute(null))
-                        return;
-                    await vm.SaveAllCmd.ExecuteAsync(null);
-                    if (_vm != vm || project != vm.ProjectPath || vm.HasUnsavedSceneChanges)
-                        return;
-                }
+                if (discard && vm.HasPendingSourceDraft)
+                    DiscardSourceDraft();
+                if (!discard && (!await SaveStoryAsync() || _vm != vm || project != vm.ProjectPath))
+                    return;
             }
             finally
             {
@@ -262,6 +283,7 @@ public partial class StoryTextEditorView : UserControl
             }
         }
 
+        RememberNavigation(vm, selection, destination, history);
         if (selection is StoryTextLabelItem label)
             vm.SelectLabel(label, discard);
         else if (selection is StoryRoute route)
@@ -269,12 +291,23 @@ public partial class StoryTextEditorView : UserControl
         SyncStoryNavigation();
     }
 
+    private void RefreshDialogueAppearance()
+    {
+        if (!_handlingDocumentChange)
+            StoryTextEditor.TextArea.TextView.Redraw();
+    }
+
     private void OnVisualDocumentChanged(object? sender, DocumentChangeEventArgs e)
     {
         if (_isSyncingEditorText || _vm is null)
             return;
-        _vm.ApplyVisualEdit(e.Offset, e.RemovalLength, e.InsertedText.Text);
-        StoryTextEditor.TextArea.TextView.Redraw();
+        // AvaloniaEdit invalidates the changed lines itself. A full Redraw here also
+        // discards the lines used by both margins in the middle of a document update.
+        _handlingDocumentChange = true;
+        try { _vm.ApplyVisualEdit(e.Offset, e.RemovalLength, e.InsertedText.Text); }
+        finally { _handlingDocumentChange = false; }
+        if (StoryTextEditor.Text != _vm.FullPlainText)
+            ScheduleEditorsSyncFromViewModel();
     }
 
     private void OnStoryTextEditorKeyDown(object? sender, KeyEventArgs e)
@@ -320,7 +353,7 @@ public partial class StoryTextEditorView : UserControl
         if (!currentPoint.Properties.IsRightButtonPressed)
             return;
 
-        ShowStoryContextMenu(SpecialAtPointer(e));
+        ShowStoryContextMenu(SpecialAtPointer(e), OffsetAtPointer(e));
         e.Handled = true;
     }
 
@@ -329,13 +362,22 @@ public partial class StoryTextEditorView : UserControl
         if (_vm is null)
             return;
 
-        RememberEditorPosition();
-        SetEditorText(StoryTextEditor, _vm.FullPlainText);
+        var replaced = StoryTextEditor.Text != _vm.FullPlainText;
+        if (replaced)
+        {
+            RememberEditorPosition();
+            SetEditorText(StoryTextEditor, _vm.FullPlainText);
+        }
+        if (MarkupActive && !MarkupDirty) LoadMarkup();
         SyncSourceMarkup();
-        if (!_pendingCaretOffset.HasValue)
+        if (replaced && !_pendingCaretOffset.HasValue)
+        {
             RestoreLastEditorPosition();
+            _vm.SetActiveTextOffset(StoryTextEditor.CaretOffset);
+        }
 
-        StoryTextEditor.TextArea.TextView.Redraw();
+        if (!replaced)
+            StoryTextEditor.TextArea.TextView.Redraw();
         ScheduleRichPreview();
     }
 
@@ -385,23 +427,31 @@ public partial class StoryTextEditorView : UserControl
 
     private async void OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (IsStoryEditorFocused() && TryHandleStoryEditorKey(e))
-            return;
-
-        if (e.Key != Key.S || !e.KeyModifiers.HasFlag(KeyModifiers.Control))
-            return;
-
-        if (HasSourceDraft())
+        if (e.Key == Key.M && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift))
         {
             e.Handled = true;
-            SourceDraftNotice.Text = "Apply the Source draft before saving.";
+            TogglePanel(MarkupMode);
             return;
         }
-
-        if (DataContext is StoryTextEditorWindowViewModel vm && vm.SaveAllCmd.CanExecute(null))
+        if (MarkupEditor.TextArea.IsFocused && e.Key == Key.Enter && !MarkupEditor.IsReadOnly)
         {
             e.Handled = true;
-            await vm.SaveAllCmd.ExecuteAsync(null);
+            if (e.KeyModifiers == KeyModifiers.Control) CommitMarkup();
+            else
+            {
+                var start = MarkupEditor.SelectionStart;
+                MarkupEditor.Document.Replace(start, MarkupEditor.SelectionLength, @"\n");
+                MarkupEditor.Select(start + 2, 0);
+            }
+            return;
+        }
+        if (StoryTextEditor.TextArea.IsFocused && HandleSpellingKey(e)) return;
+        if (HandleToolsKey(e) || (IsStoryEditorFocused() && TryHandleStoryEditorKey(e)))
+            return;
+        if (e.Key == Key.S && e.KeyModifiers == KeyModifiers.Control)
+        {
+            e.Handled = true;
+            await SaveStoryAsync();
         }
     }
 
@@ -418,13 +468,16 @@ public partial class StoryTextEditorView : UserControl
             return true;
         }
 
+        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && StoryTextEditor.TextArea.IsFocused)
+        {
+            InsertLineBreak();
+            e.Handled = true;
+            return true;
+        }
+
         if (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Shift))
         {
-            var newOffset = _vm.InsertDialogueBreakAtOffset(StoryTextEditor.TextArea.Caret.Offset);
-            if (newOffset >= 0)
-                _pendingCaretOffset = newOffset;
-
-            ScheduleEditorsSyncFromViewModel();
+            AddDialogue();
             e.Handled = true;
             return true;
         }
@@ -451,46 +504,5 @@ public partial class StoryTextEditorView : UserControl
     {
         return StoryTextEditor.IsKeyboardFocusWithin
                || StoryTextEditor.TextArea.IsKeyboardFocusWithin;
-    }
-}
-
-public sealed class StoryFragmentHeaderColorizer : DocumentColorizingTransformer
-{
-    private static readonly Regex HeaderRegex = new(
-        @"^(?<speaker>.+?)\s+\|\s+(?:source line (?<line>\d+)|new dialogue line)$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
-    private static readonly IBrush HeaderBrush = Brush.Parse("#7a8b99");
-    private static readonly IBrush SpeakerBrush = Brush.Parse("#9cdcfe");
-
-    protected override void ColorizeLine(DocumentLine line)
-    {
-        if (CurrentContext?.Document is null)
-            return;
-
-        var lineText = CurrentContext.Document.GetText(line);
-        var match = HeaderRegex.Match(lineText);
-        if (!match.Success)
-            return;
-
-        ChangeLinePart(line.Offset, line.EndOffset, element =>
-        {
-            element.TextRunProperties.SetForegroundBrush(HeaderBrush);
-            element.TextRunProperties.SetTypeface(new Typeface(FontFamily.Default, FontStyle.Italic));
-        });
-
-        ApplySpeakerBrush(line, match.Groups["speaker"]);
-    }
-
-    private void ApplySpeakerBrush(DocumentLine line, Group speakerGroup)
-    {
-        if (!speakerGroup.Success)
-            return;
-
-        ChangeLinePart(line.Offset + speakerGroup.Index, line.Offset + speakerGroup.Index + speakerGroup.Length, element =>
-        {
-            element.TextRunProperties.SetForegroundBrush(SpeakerBrush);
-            element.TextRunProperties.SetTypeface(new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold));
-        });
     }
 }

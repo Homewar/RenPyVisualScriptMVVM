@@ -26,20 +26,18 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
     private readonly IApplicationDialogService _dialogs;
     private readonly List<StoryTextLabelItem> _allLabels = new();
     private readonly List<FragmentTextRange> _fragmentRanges = new();
-    private readonly List<ProtectedTextRange> _protectedRanges = new();
     private readonly HashSet<Guid> _deletedFragmentIds = new();
 
     private StoryTextLabelItem? _selectedLabel;
     private string _fullPlainText = string.Empty;
     private string _lastFullPlainText = string.Empty;
     private bool _isLoadingDocument;
-    private string _statusText = "Ready";
+    private string _statusText = "Готово";
     private StoryTextFragmentItem? _activeFragment;
     private int _activeSegmentIndex;
-    private int _activeSegmentTextOffset;
     private int? _pendingCaretOffset;
     private string _activeSpeakerCode = "Narrator";
-    private readonly StoryRoute _allLabelsRoute = new() { Name = "All labels" };
+    private readonly StoryRoute _allLabelsRoute = new() { Name = "Все ветки" };
     private StoryRoute? _selectedRoute;
     private int _fragmentLoadVersion;
     private int _labelLoadVersion;
@@ -79,6 +77,8 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
 
     public event Action<IReadOnlyCollection<string>>? SourceFilesChanged;
     public Func<string, bool>? HasModifiedCodeBuffer { get; set; }
+    internal bool CodeConflict => SelectedLabel is { } label && ProjectPath is { } root
+        && HasModifiedCodeBuffer?.Invoke(Path.Combine(root, label.FilePath)) == true;
 
     public StoryTextLabelItem? SelectedLabel
     {
@@ -99,8 +99,16 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
         if (label == SelectedLabel || !CanChangeScene(discard))
             return;
 
-        if (label is not null && (label = FindReplacementLabel(label)) is null)
+        if (label is not null && FindReplacementLabel(label) is null)
+        {
+            var target = _allLabels.FirstOrDefault(x => x.Name == label.Name && x.FilePath == label.FilePath && x.Line == label.Line);
+            if (target == null) return;
+            _selectedRoute = _allLabelsRoute;
+            OnPropertyChanged(nameof(SelectedRoute));
+            _ = ApplySelectedRoute(target, reloadScene: true);
             return;
+        }
+        label = FindReplacementLabel(label);
 
         if (SetProperty(ref _selectedLabel, label, nameof(SelectedLabel)))
             _ = LoadFragmentsAsync();
@@ -115,7 +123,7 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
             return;
 
         if (SetProperty(ref _selectedRoute, route, nameof(SelectedRoute)))
-            ApplySelectedRoute(SelectedLabel, reloadScene: discard);
+            _ = ApplySelectedRoute(SelectedLabel, reloadScene: discard);
     }
 
     private bool CanChangeScene(bool discard)
@@ -123,7 +131,7 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
         if (!IsSavingScene && (!HasUnsavedSceneChanges || discard))
             return true;
 
-        StatusText = IsSavingScene ? "Saving the current scene..." : "Save the current scene before opening another one.";
+        StatusText = IsSavingScene ? "Сохранение сцены…" : "Сначала сохраните текущую сцену.";
         return false;
     }
 
@@ -170,13 +178,9 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
             if (_activeFragment is null)
                 return;
 
-            var activeSegmentTextOffset = _activeSegmentTextOffset;
-            CaptureEditedFragmentTexts();
             RememberRichEdit();
             SetFragmentSegmentSpeaker(_activeFragment, _activeSegmentIndex, normalized == "Narrator" ? string.Empty : normalized);
-            BuildDocument();
-            _pendingCaretOffset = FindSegmentOffset(_activeFragment.Id, _activeSegmentIndex, activeSegmentTextOffset);
-            OnPropertyChanged(nameof(FullPlainText));
+            AppearanceChanged?.Invoke();
             OnPropertyChanged(nameof(IsDocumentModified));
         }
     }
@@ -203,10 +207,19 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
         {
             if (!IsDocumentModified && !HasPendingSourceDraft && !IsSavingScene)
                 return LoadLabelsAsync();
-            StatusText = "Save the current scene before refreshing.";
+            StatusText = "Перед обновлением сохраните сцену.";
             return Task.CompletedTask;
         });
         SaveAllCmd = new AsyncRelayCommand(SaveAllAsync);
+    }
+
+    internal void InvalidateScriptIndex() => _initializedProject = null;
+
+    internal Task InitializeFromScriptIndexAsync()
+    {
+        if (_initializedProject == ProjectPath || HasUnsavedSceneChanges || IsSavingScene)
+            return Task.CompletedTask;
+        return _initialization = LoadLabelsAsync(rebuildIndex: false);
     }
 
     public Task InitializeAsync()
@@ -220,6 +233,8 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
 
     internal async Task<bool> NavigateToLabelAsync(string name, string fullPath)
     {
+        if (ProjectPath is { } root && SelectedLabel is { } current && FindScene(root, name, fullPath) == current)
+            return true;
         if (!CanChangeScene(discard: false))
             return false;
         var navigation = LoadLabelsAsync(target: (name, fullPath));
@@ -247,10 +262,6 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
         var fragment = range is null
             ? null
             : Fragments.FirstOrDefault(x => x.Id == range.FragmentId);
-
-        _activeSegmentTextOffset = range is null
-            ? 0
-            : Math.Clamp(offset - range.Start, 0, range.Length);
 
         SetActiveFragment(fragment, range?.SegmentIndex ?? 0);
         UpdateActiveRichRange(range);
@@ -433,14 +444,12 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
             return false;
 
         var end = start + length;
-        if (_protectedRanges.Any(range => start < range.Start + range.Length && end > range.Start))
-            return false;
-
         return _fragmentRanges.Any(range => start >= range.Start && end <= range.Start + range.Length);
     }
 
     public void ResetForProjectChange()
     {
+        _recentSpeakers.Clear();
         _initializedProject = null;
         _initialization = null;
         _labelLoadVersion++;
@@ -449,7 +458,6 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
         _activeFragment = null;
         HasPendingSourceDraft = false;
         _fragmentRanges.Clear();
-        _protectedRanges.Clear();
         _deletedFragmentIds.Clear();
         Fragments.Clear();
         _allLabels.Clear();
@@ -477,7 +485,7 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
 
         try
         {
-            StatusText = rebuildIndex ? "Updating index..." : "Loading labels...";
+            StatusText = rebuildIndex ? "Обновление индекса…" : "Загрузка сцен…";
             var projectName = _ctx.ProjectName;
             // Parsing and SQLite can run synchronously even through the async storage API.
             var (structure, labels) = await Task.Run(async () =>
@@ -492,13 +500,15 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
 
             if (rebuildIndex && (HasUnsavedSceneChanges || IsSavingScene))
             {
-                StatusText = "Save the current scene before refreshing labels.";
+                StatusText = "Перед обновлением списка сохраните сцену.";
                 return false;
             }
 
             LoadSpeakerCodes(structure);
             _allLabels.Clear();
             _allLabels.AddRange(labels);
+            foreach (var group in _allLabels.GroupBy(item => item.Name).Where(group => group.Count() > 1))
+                foreach (var label in group) label.ShowPath = true;
 
             var preferred = target is { } scene ? FindScene(root, scene.Name, scene.Path) : SelectedLabel;
             LoadRoutes();
@@ -507,7 +517,9 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
                 _selectedRoute = _allLabelsRoute;
                 OnPropertyChanged(nameof(SelectedRoute));
             }
-            ApplySelectedRoute(preferred ?? SelectedLabel, reloadScene: true);
+            await ApplySelectedRoute(preferred ?? SelectedLabel, reloadScene: true);
+            if (version != _labelLoadVersion || root != _ctx.ProjectPath)
+                return false;
             _initializedProject = root;
             if (target is { } missing && preferred == null)
             {
@@ -515,13 +527,13 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
                 return false;
             }
 
-            StatusText = $"Routes: {Routes.Count}, labels: {Labels.Count}";
+            if (SelectedLabel == null) StatusText = "Нет сцен";
             return true;
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"Story text labels load error: {ex}");
-            StatusText = "Load failed";
+            StatusText = "Ошибка загрузки";
             await _dialogs.ShowErrorAsync("Story text editor", "Не удалось загрузить текст сюжета.", ex);
             return false;
         }
@@ -559,7 +571,6 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
         _activeFragment = null;
         Fragments.Clear();
         _fragmentRanges.Clear();
-        _protectedRanges.Clear();
         _deletedFragmentIds.Clear();
         SetDocumentText(string.Empty);
 
@@ -588,12 +599,13 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
             BuildDocument();
             if (_fragmentRanges.FirstOrDefault() is { } first)
                 SetActiveTextOffset(first.Start);
-            StatusText = $"{SelectedLabel.Name}: {Fragments.Count} lines";
+            StatusText = $"{SelectedLabel.Name} · Реплик: {Fragments.Count}";
+            SceneLoaded?.Invoke();
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"Story text fragments load error: {ex}");
-            StatusText = "Load failed";
+            StatusText = "Ошибка загрузки";
             await _dialogs.ShowErrorAsync("Story text editor", "Не удалось загрузить реплики label.", ex);
         }
     }
@@ -623,7 +635,7 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
             string.Equals(candidate.Name, route.Name, StringComparison.OrdinalIgnoreCase));
     }
 
-    private void ApplySelectedRoute(StoryTextLabelItem? preferredLabel, bool reloadScene)
+    private Task ApplySelectedRoute(StoryTextLabelItem? preferredLabel, bool reloadScene)
     {
         Labels.Clear();
         foreach (var label in BuildLabelsForSelectedRoute())
@@ -632,8 +644,7 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
         var previous = SelectedLabel;
         _selectedLabel = FindReplacementLabel(preferredLabel) ?? Labels.FirstOrDefault();
         OnPropertyChanged(nameof(SelectedLabel));
-        if (reloadScene || previous != SelectedLabel)
-            _ = LoadFragmentsAsync();
+        return reloadScene || previous != SelectedLabel ? LoadFragmentsAsync() : Task.CompletedTask;
     }
 
     private IReadOnlyList<StoryTextLabelItem> BuildLabelsForSelectedRoute()
@@ -667,10 +678,9 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
 
         if (HasPendingSourceDraft || IsSavingScene)
             return;
-        var script = SelectedLabel is null ? null : Path.Combine(root, SelectedLabel.FilePath);
-        if (script is not null && HasModifiedCodeBuffer?.Invoke(script) == true)
+        if (CodeConflict)
         {
-            StatusText = "Save the code editor tab before saving this scene.";
+            StatusText = $"Сначала сохраните изменения во вкладке кода {SelectedLabel?.FilePath}.";
             return;
         }
 
@@ -692,7 +702,7 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
             {
                 IsSavingScene = true;
                 var changeCount = modified.Count + _deletedFragmentIds.Count;
-                StatusText = $"Saving {changeCount} lines...";
+                StatusText = $"Сохранение реплик: {changeCount}…";
                 await _storyStorage.ApplyStoryTextFragmentChangesAsync(
                     root,
                     modified,
@@ -701,14 +711,14 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
                 if (root != _ctx.ProjectPath)
                     return;
 
-                StatusText = "Saved";
+                StatusText = "Сохранено";
                 RaiseSourceFilesChanged();
                 await LoadLabelsAsync(rebuildIndex: false);
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"Story text save error: {ex}");
-                StatusText = "Save failed";
+                StatusText = "Ошибка сохранения";
                 await _dialogs.ShowErrorAsync("Story text editor", "Не удалось сохранить текст label.", ex);
             }
             finally { IsSavingScene = false; }
@@ -732,36 +742,19 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
         var plainBuilder = new StringBuilder();
 
         _fragmentRanges.Clear();
-        _protectedRanges.Clear();
 
         foreach (var fragment in Fragments)
         {
-            if (plainBuilder.Length > 0)
-            {
-                var spacerStart = plainBuilder.Length;
-                plainBuilder.AppendLine();
-                _protectedRanges.Add(new ProtectedTextRange(spacerStart, plainBuilder.Length - spacerStart));
-            }
-
             var fragmentLines = fragment.EditedSegments;
             EnsureSegmentSpeakers(fragment, fragmentLines.Count);
             for (var segmentIndex = 0; segmentIndex < fragmentLines.Count; segmentIndex++)
             {
-                if (segmentIndex > 0)
-                {
-                    var spacerStart = plainBuilder.Length;
+                if (_fragmentRanges.Count > 0)
                     plainBuilder.AppendLine();
-                    _protectedRanges.Add(new ProtectedTextRange(spacerStart, plainBuilder.Length - spacerStart));
-                }
-
-                var separatorStart = plainBuilder.Length;
-                plainBuilder.Append(BuildFragmentSeparator(fragment, segmentIndex));
-                plainBuilder.AppendLine();
-                _protectedRanges.Add(new ProtectedTextRange(separatorStart, plainBuilder.Length - separatorStart));
 
                 var markup = fragmentLines[segmentIndex];
                 var rich = TryParseRichText(markup);
-                var fragmentText = rich?.Text ?? "[Open Source to repair this dialogue]";
+                var fragmentText = rich?.Text ?? "[Исправьте разметку реплики]";
                 var fragmentStart = plainBuilder.Length;
                 _fragmentRanges.Add(new FragmentTextRange(fragment.Id, segmentIndex, fragmentStart, fragmentText.Length)
                 {
@@ -775,28 +768,10 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
         }
 
         SetDocumentText(plainBuilder.ToString());
-        UpdateActiveRichRange(_fragmentRanges.FirstOrDefault(range => range.FragmentId == _activeFragment?.Id && range.SegmentIndex == _activeSegmentIndex));
-    }
-
-    private static string BuildFragmentSeparator(StoryTextFragmentItem fragment, int segmentIndex = 0)
-    {
-        var builder = new StringBuilder();
-        var speakerCode = GetFragmentSegmentSpeaker(fragment, segmentIndex);
-        builder.Append(string.IsNullOrWhiteSpace(speakerCode)
-            ? "Narrator"
-            : speakerCode);
-
-        if (segmentIndex == 0)
-        {
-            builder.Append("  |  source line ");
-            builder.Append(fragment.SourceLine);
-        }
-        else
-        {
-            builder.Append("  |  new dialogue line");
-        }
-
-        return builder.ToString();
+        var current = _fragmentRanges.FirstOrDefault(range => range.FragmentId == _activeFragment?.Id && range.SegmentIndex == _activeSegmentIndex);
+        UpdateActiveRichRange(current);
+        SyncSpeaker();
+        OnPropertyChanged(nameof(FullPlainText));
     }
 
     private void SetDocumentText(string plainText)
@@ -1037,18 +1012,6 @@ public sealed partial class StoryTextEditorWindowViewModel : BaseViewModel
     }
 
     private readonly record struct TextEditSpan(int OldStart, int OldEnd, int NewEnd);
-
-    private sealed class ProtectedTextRange
-    {
-        public int Start { get; set; }
-        public int Length { get; }
-
-        public ProtectedTextRange(int start, int length)
-        {
-            Start = start;
-            Length = length;
-        }
-    }
 
     private sealed class FragmentTextRange
     {
